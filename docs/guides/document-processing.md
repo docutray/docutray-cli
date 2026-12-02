@@ -57,6 +57,33 @@ docutray convert invoice.pdf --type electronic-invoice --metadata '{"orderId":"O
 
 Metadata is stored with the conversion result and included in webhook payloads.
 
+## Splitting a file into documents
+
+The `split` command finds where each document of a multi-document file starts and ends (a scanned bundle of invoices and receipts, a photo of three receipts) and tells you its type among the candidates you pass with `--types`. Pages that match none get the implicit type `otro`: do not pass it.
+
+```bash
+# Split a bundle among two candidate types (1 to 20 codes)
+docutray split bundle.pdf --types factura,boleta
+
+# Split, then crop every segment that is not "otro" and convert it with its type
+docutray split bundle.pdf --types factura,boleta --extract
+
+# Save every segment as its own file without converting it
+docutray split photo.jpg --types boleta --output-dir crops
+
+# Start the split and check it later
+docutray split bundle.pdf --types factura --no-wait
+docutray split status cm5vm9hx30001m5cgh0p9v8qa
+```
+
+The result has one **segment** per document: its `pages` (1-based, inclusive; two consecutive segments can share their border page), its `document_type` with `confidence_level`, and, in beta, its `regions` on each page with `flags.multiple_documents_on_page`. Split accepts a PDF up to 100 pages or a single-page image, and it is billed by the file's pages.
+
+Split does not extract data. With `--extract`, the CLI crops each segment on your machine (the segment's pages, or each region with a 2 % margin when a page holds more than one document) and starts one conversion per segment (up to 4 at a time), which is billed by the pages of its crop and carries your `--metadata` plus `split_id` and `segment_index`. Each segment of the output then has a `crop` and a `conversion` with its `data`. A segment that fails (crop, start or conversion) gets an `error`, or a `conversion` with its `conversion_id` and `error` after a timeout (read it later with `docutray convert status <id>`); the other segments go on, the output keeps the `split_id` and every segment, and the command exits with code 1. A TIFF whose segment covers only part of the image cannot be cropped: that segment gets an `error` and is not converted (convert the TIFF to PNG or PDF first). `--output-dir` writes the crops as `segment-<index>-<code>` with the crop's extension (`.pdf`, `.png`, or the original image's when a whole image is the segment).
+
+With `--extract` or `--output-dir`, a URL source is downloaded first and the split is started with those bytes, so the crops always come from the file that was split. Its type comes from the response's `Content-Type`, or from the bytes when that header is generic (URLs such as `/files/123/download` or `?id=` have no extension). Because the file is uploaded, `--metadata` values must then be flat (strings, numbers, booleans or null), as with a local file.
+
+`--timeout` (default 1800 s) bounds the split and each conversion: a 100-page split runs its calls one after another and can take over 25 minutes. **A timeout does not cancel the split.** Read it with `docutray split status <split_id>` (the error message names it); running `docutray split` again on the same file starts, and bills, a second split.
+
 ## Identifying documents
 
 The `identify` command analyzes a document and returns the best-matching document type with a confidence score. By default it considers all document types of your organization, drafts included. Public platform types are only considered when you name them with `--types`, and with a platform (admin) API key you must always pass `--types`.

@@ -40,6 +40,17 @@ describe('help output', () => {
     expect(stdoutData).toMatchSnapshot()
   })
 
+  it('split --help output matches snapshot', async () => {
+    const cmd = config.findCommand('split')
+    expect(cmd).toBeDefined()
+    await help.showCommandHelp(cmd!)
+
+    expect(stdoutData).toContain('Split a file that holds several documents')
+    expect(stdoutData).toContain('--extract')
+    expect(stdoutData).toContain('Learn more: https://docs.docutray.com/cli/split')
+    expect(stdoutData).toMatchSnapshot()
+  })
+
   it('identify --help output matches snapshot', async () => {
     const cmd = config.findCommand('identify')
     expect(cmd).toBeDefined()
