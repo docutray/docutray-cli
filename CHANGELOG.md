@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-02
+
 ### Added
 
 - `docutray split <file|url> --types a,b`: split a file with several documents into typed segments (page ranges, document type among the candidates or `otro`, beta regions) ([docutray/docutray#1364](https://github.com/docutray/docutray/issues/1364)). Waits by default (`--no-wait` returns the `split_id`; `--timeout` bounds the polling, default 1800 s because a 100-page split can take over 25 minutes) and accepts `--metadata`. A timeout does not cancel the split: any error after it starts names the `split_id` and `docutray split status`.
@@ -136,6 +138,7 @@ Refinements to the OAuth2 login flow introduced in 0.2.0 ([#27]):
 
 - README heading hierarchy and an outdated `--table` flag reference.
 
+[0.7.0]: https://github.com/docutray/docutray-cli/compare/v0.6.0...v0.7.0
 [0.5.1]: https://github.com/docutray/docutray-cli/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/docutray/docutray-cli/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/docutray/docutray-cli/compare/v0.4.0...v0.4.1
