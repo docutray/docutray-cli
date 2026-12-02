@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `docs/guides/document-processing.md`: with `split --extract`, a conversion that ran and failed (or timed out) shows as `conversion.status` other than `SUCCESS` with `conversion.error`, not as the segment's `error`, which is only for segments that never reached a conversion; `jq` examples use `.conversion.status`.
+
 ## [0.7.0] - 2026-12-02
 
 ### Added
