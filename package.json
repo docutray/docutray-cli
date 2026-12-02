@@ -1,7 +1,7 @@
 {
   "name": "@docutray/cli",
   "version": "0.6.0",
-  "description": "Official DocuTray CLI \u2014 AI-powered document processing from the command line",
+  "description": "Official DocuTray CLI — AI-powered document processing from the command line",
   "author": "DocuTray",
   "license": "MIT",
   "repository": {

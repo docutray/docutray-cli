@@ -18,6 +18,8 @@ interface SegmentOutput {
     validation?: ConversionStatus['validation']
   }
   crop?: {contentType: string; filename: string; method: string; path?: string; warning?: string}
+  /** The segment could not be cropped, saved or sent to convert. */
+  error?: string
   skipped?: string
 }
 
@@ -43,7 +45,8 @@ export default class Split extends BaseCommand {
     json: Flags.boolean({default: false, description: 'Output as JSON (default when piped)'}),
     metadata: Flags.string({description: 'JSON object attached to the split, up to 64 KB (e.g. \'{"key":"value"}\'). The key "_split" is reserved'}),
     'output-dir': Flags.string({description: 'Save the crop of every segment that is not "otro" in this directory, as segment-<index>-<code>.pdf or .png'}),
-    timeout: Flags.integer({default: 300, description: 'Polling timeout in seconds, for the split and for each conversion of --extract', min: 1}),
+    // A split of 100 pages runs its calls one after another: 300 s (convert's default) is short.
+    timeout: Flags.integer({default: 900, description: 'Polling timeout in seconds, for the split and for each conversion of --extract', min: 1}),
     types: Flags.string({char: 't', description: 'Comma-separated candidate document type codes, 1 to 20 (see: docutray types list). Do not include "otro": it is implicit', required: true}),
     wait: Flags.boolean({allowNo: true, default: true, description: 'Wait for the split to finish (use --no-wait to return the split_id right away)'}),
   }
@@ -102,21 +105,32 @@ export default class Split extends BaseCommand {
         return
       }
 
-      const file = isUrl ? await download(args.source) : (params.file as Buffer)
-      const segments = await processSegments(client, result, file, {
-        extract: flags.extract,
-        filename: isUrl ? new URL(args.source).pathname : args.source,
-        outputDir: flags['output-dir'],
-        timeoutMs: flags.timeout * 1000,
-      })
-      outputSplit({...result, segments})
-      conversionsFailed = segments.some((s) => s.conversion && s.conversion.status !== 'SUCCESS')
+      // From here on the split exists (and conversions get billed): whatever
+      // fails, the output keeps split_id and every segment, and the exit code flags it.
+      let segments: SplitSegmentOutput[] = result.segments ?? []
+      let extractError: string | undefined
+      try {
+        const file = isUrl ? await download(args.source, flags.timeout * 1000) : (params.file as Buffer)
+        segments = await processSegments(client, result, file, {
+          extract: flags.extract,
+          filename: isUrl ? new URL(args.source).pathname : args.source,
+          outputDir: flags['output-dir'],
+          timeoutMs: flags.timeout * 1000,
+        })
+      } catch (error) {
+        extractError = error instanceof Error ? error.message : String(error)
+      }
+
+      outputSplit({...result, segments, ...(extractError && {extract_error: extractError})})
+      conversionsFailed =
+        extractError !== undefined ||
+        segments.some((s) => s.error !== undefined || (s.conversion && s.conversion.status !== 'SUCCESS'))
     } catch (error) {
       outputError(error)
       this.exit(1)
     }
 
-    // A conversion that ended in ERROR is in the output; the exit code flags it.
+    // A segment that failed is in the output; the exit code flags it.
     if (conversionsFailed) this.exit(1)
   }
 }
@@ -131,8 +145,8 @@ function progress(update: {conversionId?: string; segment?: number; splitId: str
   }
 }
 
-async function download(url: string): Promise<Buffer> {
-  const response = await fetch(url)
+async function download(url: string, timeoutMs: number): Promise<Buffer> {
+  const response = await fetch(url, {signal: AbortSignal.timeout(timeoutMs)})
   if (!response.ok) throw new Error(`Could not download ${url} to crop it: ${response.status} ${response.statusText}`)
   return Buffer.from(await response.arrayBuffer())
 }
@@ -155,28 +169,48 @@ async function processSegments(
       continue
     }
 
-    const crop = await cropSegment(file, segment, {filename: options.filename})
-    if (crop.warning) outputWarning(crop.warning)
-    const output: SplitSegmentOutput = {
-      ...segment,
-      crop: {contentType: crop.contentType, filename: crop.filename, method: crop.method, ...(crop.warning && {warning: crop.warning})},
-    }
-    if (options.outputDir) {
-      const path = join(options.outputDir, crop.filename)
-      writeFileSync(path, crop.content)
-      output.crop!.path = path
+    const output: SplitSegmentOutput = {...segment}
+    outputs.push(output)
+    // One failing segment does not stop the others.
+    let crop: Awaited<ReturnType<typeof cropSegment>>
+    try {
+      crop = await cropSegment(file, segment, {filename: options.filename})
+      if (crop.warning) outputWarning(crop.warning)
+      output.crop = {contentType: crop.contentType, filename: crop.filename, method: crop.method, ...(crop.warning && {warning: crop.warning})}
+      if (options.outputDir) {
+        const path = join(options.outputDir, crop.filename)
+        writeFileSync(path, crop.content)
+        output.crop.path = path
+      }
+    } catch (error) {
+      output.error = `Could not crop segment ${segment.index}: ${errorMessage(error)}`
+      continue
     }
 
-    if (options.extract) {
-      const conversion = await client.convert.runAsync({
+    if (!options.extract) continue
+
+    let conversion: Awaited<ReturnType<typeof client.convert.runAsync>>
+    try {
+      conversion = await client.convert.runAsync({
         documentMetadata: {segment_index: segment.index, split_id: result.split_id},
         documentTypeCode: code,
         file: crop.content,
         filename: crop.filename,
       })
-      progress({conversionId: conversion.conversion_id, segment: segment.index, splitId: result.split_id, status: conversion.status})
+    } catch (error) {
+      output.error = `Could not start the conversion of segment ${segment.index}: ${errorMessage(error)}`
+      continue
+    }
+
+    const conversionId = conversion.conversion_id
+    let lastStatus: string = conversion.status
+    progress({conversionId, segment: segment.index, splitId: result.split_id, status: lastStatus})
+    try {
       const final = await conversion.wait({
-        onStatus: (s) => progress({conversionId: conversion.conversion_id, segment: segment.index, splitId: result.split_id, status: s.status}),
+        onStatus(s) {
+          lastStatus = s.status
+          progress({conversionId, segment: segment.index, splitId: result.split_id, status: s.status})
+        },
         timeout: options.timeoutMs,
       })
       output.conversion = {
@@ -186,16 +220,29 @@ async function processSegments(
         status: final.status,
         validation: final.validation,
       }
+    } catch (error) {
+      // Started (and billed): keep its id so it can be read later.
+      output.conversion = {
+        conversion_id: conversionId,
+        error: `${errorMessage(error)}. Check it later with "docutray convert status ${conversionId}".`,
+        status: lastStatus,
+      }
     }
-
-    outputs.push(output)
   }
 
   return outputs
 }
 
+function errorMessage(error: unknown): string {
+  const body = (error as {body?: {error?: unknown; message?: unknown}} | undefined)?.body
+  const detail = typeof body?.error === 'string' ? body.error : typeof body?.message === 'string' ? body.message : undefined
+  const status = (error as {statusCode?: unknown} | undefined)?.statusCode
+  const message = detail ?? (error instanceof Error ? error.message : String(error))
+  return typeof status === 'number' ? `${message} (${status})` : message
+}
+
 /** JSON when piped; in a TTY, a table of segments plus the data of each conversion. */
-export function outputSplit(result: Omit<SplitStatus, 'segments'> & {segments?: SplitSegmentOutput[]}): void {
+export function outputSplit(result: Omit<SplitStatus, 'segments'> & {extract_error?: string; segments?: SplitSegmentOutput[]}): void {
   if (!isInteractive()) {
     outputJson(result)
     return
@@ -210,14 +257,16 @@ export function outputSplit(result: Omit<SplitStatus, 'segments'> & {segments?: 
       regions: s.regions === null ? '-' : String(s.regions.length),
       result: s.conversion
         ? `${s.conversion.status} ${s.conversion.conversion_id}`
-        : s.crop?.path ?? s.skipped ?? '',
+        : s.error ? 'ERROR' : s.crop?.path ?? s.skipped ?? '',
       shared: s.flags.multiple_documents_on_page ? 'yes' : '',
       type: s.document_type.code,
     })),
     ['index', 'type', 'pages', 'confidence', 'regions', 'shared', 'result'],
   )
 
+  if (result.extract_error) process.stdout.write(`\n\u2717 ${result.extract_error}\n`)
   for (const s of result.segments ?? []) {
+    if (s.error) process.stdout.write(`\n\u2717 ${s.error}\n`)
     if (!s.conversion) continue
     process.stdout.write(`\nSegment ${s.index} (${s.document_type.code}):\n`)
     process.stdout.write(

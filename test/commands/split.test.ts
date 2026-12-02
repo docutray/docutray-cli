@@ -111,7 +111,7 @@ describe('split', () => {
         filename: 'bundle.pdf',
       }),
     )
-    expect(splitWait).toHaveBeenCalledWith(expect.objectContaining({timeout: 300_000}))
+    expect(splitWait).toHaveBeenCalledWith(expect.objectContaining({timeout: 900_000}))
     expect(JSON.parse(stdout)).toEqual(success)
     expect(client.convert.runAsync).not.toHaveBeenCalled()
     // Status updates go to stderr, never to stdout.
@@ -198,6 +198,59 @@ describe('split', () => {
     convertWait.mockResolvedValue({conversion_id: 'conv-1', status: 'ERROR', data: null, error: 'boom', validation: null})
     await expect(Split.run([file, '-t', 'factura', '--extract'])).rejects.toThrow('EXIT')
     expect(JSON.parse(stdout).segments[0].conversion.error).toBe('boom')
+  })
+
+  it('--extract keeps going when a conversion times out, and prints every segment with split_id', async () => {
+    // Reviewer scenario: two segments, c1 SUCCESS, c2 still PROCESSING at the timeout.
+    const boleta = {...factura, index: 1, document_type: {...factura.document_type, code: 'boleta'}, pages: {start: 3, end: 3}}
+    const {client} = mockClient({...success, segments: [factura, boleta]})
+    const c1Wait = vi.fn().mockResolvedValue({conversion_id: 'c1', status: 'SUCCESS', data: {folio: '1'}, error: null, validation: null})
+    const c2Wait = vi.fn().mockImplementation(async ({onStatus}: {onStatus: (s: {status: string}) => void}) => {
+      onStatus({status: 'PROCESSING'})
+      throw new Error('Polling timed out after 3000ms')
+    })
+    client.convert.runAsync
+      .mockResolvedValueOnce({conversion_id: 'c1', status: 'ENQUEUED', wait: c1Wait})
+      .mockResolvedValueOnce({conversion_id: 'c2', status: 'ENQUEUED', wait: c2Wait})
+
+    await expect(Split.run([file, '-t', 'factura,boleta', '--extract', '--timeout', '3', '--json'])).rejects.toThrow('EXIT')
+
+    const result = JSON.parse(stdout)
+    expect(result.split_id).toBe('split-1')
+    expect(result.segments[0].conversion).toMatchObject({conversion_id: 'c1', status: 'SUCCESS', data: {folio: '1'}})
+    expect(result.segments[1].conversion).toEqual({
+      conversion_id: 'c2',
+      error: 'Polling timed out after 3000ms. Check it later with "docutray convert status c2".',
+      status: 'PROCESSING',
+    })
+    expect(exitSpy).toHaveBeenCalledWith(1)
+  })
+
+  it('--extract records a failed start or crop on its segment and converts the rest', async () => {
+    const boleta = {...factura, index: 1, document_type: {...factura.document_type, code: 'boleta'}, pages: {start: 3, end: 3}}
+    const outside = {...factura, index: 2, document_type: {...factura.document_type, code: 'guia'}, pages: {start: 7, end: 7}}
+    const {client} = mockClient({...success, segments: [factura, outside, boleta]})
+    const quota = Object.assign(new Error('Payment Required'), {statusCode: 402, body: {error: 'Monthly page quota exceeded'}})
+    client.convert.runAsync.mockRejectedValueOnce(quota)
+
+    await expect(Split.run([file, '-t', 'factura,boleta,guia', '--extract'])).rejects.toThrow('EXIT')
+
+    const [first, second, third] = JSON.parse(stdout).segments
+    expect(first.error).toBe('Could not start the conversion of segment 0: Monthly page quota exceeded (402)')
+    expect(first.conversion).toBeUndefined()
+    expect(second.error).toContain('Could not crop segment 2: The file has 3 pages')
+    expect(third.conversion).toMatchObject({conversion_id: 'conv-1', status: 'SUCCESS'})
+    expect(client.convert.runAsync).toHaveBeenCalledTimes(2)
+  })
+
+  it('a URL that cannot be downloaded keeps the split in the output', async () => {
+    mockClient()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('nope', {status: 404, statusText: 'Not Found'}))
+    await expect(Split.run(['https://example.com/bundle.pdf', '-t', 'factura', '--extract'])).rejects.toThrow('EXIT')
+    const result = JSON.parse(stdout)
+    expect(result.split_id).toBe('split-1')
+    expect(result.extract_error).toContain('Could not download https://example.com/bundle.pdf to crop it: 404')
+    expect(fetch).toHaveBeenCalledWith('https://example.com/bundle.pdf', {signal: expect.any(AbortSignal)})
   })
 
   it('prints a table in a TTY', async () => {

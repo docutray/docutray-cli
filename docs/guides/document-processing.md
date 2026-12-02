@@ -78,7 +78,7 @@ docutray split status cm5vm9hx30001m5cgh0p9v8qa
 
 The result has one **segment** per document: its `pages` (1-based, inclusive; two consecutive segments can share their border page), its `document_type` with `confidence_level`, and, in beta, its `regions` on each page with `flags.multiple_documents_on_page`. Split accepts a PDF up to 100 pages or a single-page image, and it is billed by the file's pages.
 
-Split does not extract data. With `--extract`, the CLI crops each segment on your machine (the segment's pages, or each region with a 2 % margin when a page holds more than one document) and starts one conversion per segment, which is billed by the pages of its crop. Each segment of the output then has a `crop` and a `conversion` with its `data`; the command exits with code 1 if a conversion fails. `--output-dir` writes the crops as `segment-<index>-<code>.pdf` or `.png`.
+Split does not extract data. With `--extract`, the CLI crops each segment on your machine (the segment's pages, or each region with a 2 % margin when a page holds more than one document) and starts one conversion per segment, which is billed by the pages of its crop. Each segment of the output then has a `crop` and a `conversion` with its `data`. A segment that fails (crop, start or conversion) gets an `error`, or a `conversion` with its `conversion_id` and `error` after a timeout (read it later with `docutray convert status <id>`); the other segments go on, the output keeps the `split_id` and every segment, and the command exits with code 1. `--timeout` (default 900 s) bounds the split and each conversion. `--output-dir` writes the crops as `segment-<index>-<code>.pdf` or `.png`.
 
 ## Identifying documents
 

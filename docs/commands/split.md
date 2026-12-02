@@ -28,7 +28,7 @@ FLAGS
                             reserved
       --output-dir=<value>  Save the crop of every segment that is not "otro" in this directory, as
                             segment-<index>-<code>.pdf or .png
-      --timeout=<value>     [default: 300] Polling timeout in seconds, for the split and for each conversion of
+      --timeout=<value>     [default: 900] Polling timeout in seconds, for the split and for each conversion of
                             --extract
       --[no-]wait           Wait for the split to finish (use --no-wait to return the split_id right away)
 
