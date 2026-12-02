@@ -184,7 +184,7 @@ DOCUMENTATION
 `;
 
 exports[`help output > split --help output matches snapshot 1`] = `
-"Split a file that holds several documents (a scanned bundle, an expense report with its receipts, a photo of several receipts) into segments: one per document, with its page range, its document type among --types (or "otro" for pages that match none) and, in beta, the regions where it sits on each page. Split does not extract data: add --extract to crop every segment on this machine and convert it with its document type, or --output-dir to save the crops. Accepts a PDF up to 100 pages or a single-page image, as a local path or a public URL.
+"Split a file that holds several documents (a scanned bundle, an expense report with its receipts, a photo of several receipts) into segments: one per document, with its page range, its document type among --types (or "otro" for pages that match none) and, in beta, the regions where it sits on each page. Split does not extract data: add --extract to crop every segment on this machine and convert it with its document type, or --output-dir to save the crops. Accepts a PDF up to 100 pages or a single-page image, as a local path or a public URL. A timeout does not cancel the split: read it later with "docutray split status <split_id>" instead of splitting the file again, which is billed again.
 
 USAGE
   $ docutray split SOURCE -t <value> [--extract] [--json]
@@ -198,16 +198,22 @@ FLAGS
                             codes, 1 to 20 (see: docutray types list). Do not
                             include "otro": it is implicit
       --extract             Crop every segment that is not "otro" on this
-                            machine and convert it with its document type; each
-                            segment gets a "conversion" with its data
+                            machine and convert it with its document type (up to
+                            4 at a time); each segment gets a "conversion" with
+                            its data
       --json                Output as JSON (default when piped)
-      --metadata=<value>    JSON object attached to the split, up to 64 KB (e.g.
-                            '{"key":"value"}'). The key "_split" is reserved
+      --metadata=<value>    JSON object attached to the split and to each
+                            conversion of --extract, up to 64 KB (e.g.
+                            '{"key":"value"}'). With a local file, values must
+                            be strings, numbers, booleans or null. The key
+                            "_split" is reserved
       --output-dir=<value>  Save the crop of every segment that is not "otro" in
-                            this directory, as segment-<index>-<code>.pdf or
-                            .png
-      --timeout=<value>     [default: 900] Polling timeout in seconds, for the
-                            split and for each conversion of --extract
+                            this directory, as segment-<index>-<code> with the
+                            extension of the crop (.pdf, .png, or the original
+                            image's)
+      --timeout=<value>     [default: 1800] Polling timeout in seconds, for the
+                            split and for each conversion of --extract. A
+                            timeout does not cancel the split
       --[no-]wait           Wait for the split to finish (use --no-wait to
                             return the split_id right away)
 
@@ -219,7 +225,9 @@ DESCRIPTION
   Split does not extract data: add --extract to crop every segment on this
   machine and convert it with its document type, or --output-dir to save the
   crops. Accepts a PDF up to 100 pages or a single-page image, as a local path
-  or a public URL.
+  or a public URL. A timeout does not cancel the split: read it later with
+  "docutray split status <split_id>" instead of splitting the file again, which
+  is billed again.
 
 EXAMPLES
   Split a local PDF among two candidate types
@@ -230,7 +238,8 @@ EXAMPLES
 
     $ docutray split bundle.pdf -t factura,boleta --extract
 
-  Save each segment as its own file (PDF or PNG) without converting
+  Save each segment as its own file (PDF, PNG or the original image) without
+  converting
 
     $ docutray split photo.jpg -t boleta --output-dir crops
 
@@ -238,7 +247,8 @@ EXAMPLES
 
     $ docutray split https://example.com/bundle.pdf -t factura --no-wait
 
-  Attach metadata, echoed in the status and the SPLIT_* webhooks
+  Attach metadata, echoed in the status, the SPLIT_* webhooks and each
+  conversion of --extract
 
     $ docutray split bundle.pdf -t factura --metadata \\
       '{"batch":"2026-12-01"}'

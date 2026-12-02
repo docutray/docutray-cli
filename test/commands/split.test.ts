@@ -72,30 +72,38 @@ async function threePagePdf(): Promise<Uint8Array> {
   return pdf.save()
 }
 
+const boleta = {...factura, index: 1, document_type: {...factura.document_type, code: 'boleta'}, pages: {start: 3, end: 3}}
+
 describe('split', () => {
   let dir: string
   let file: string
   let stdout: string
-  let stderrSpy: ReturnType<typeof vi.spyOn>
+  let stderr: string
   let exitSpy: ReturnType<typeof vi.spyOn>
 
   beforeEach(async () => {
     vi.clearAllMocks()
+    process.exitCode = undefined
     dir = mkdtempSync(join(tmpdir(), 'docutray-split-'))
     file = join(dir, 'bundle.pdf')
     writeFileSync(file, await threePagePdf())
     stdout = ''
+    stderr = ''
     vi.spyOn(process.stdout, 'write').mockImplementation((data) => {
       stdout += String(data)
       return true
     })
-    stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    vi.spyOn(process.stderr, 'write').mockImplementation((data) => {
+      stderr += String(data)
+      return true
+    })
     exitSpy = vi.spyOn(Split.prototype, 'exit').mockImplementation(() => {
       throw new Error('EXIT')
     })
   })
 
   afterEach(() => {
+    process.exitCode = undefined
     rmSync(dir, {force: true, recursive: true})
     vi.restoreAllMocks()
   })
@@ -111,20 +119,54 @@ describe('split', () => {
         filename: 'bundle.pdf',
       }),
     )
-    expect(splitWait).toHaveBeenCalledWith(expect.objectContaining({timeout: 900_000}))
+    expect(splitWait).toHaveBeenCalledWith(expect.objectContaining({timeout: 1_800_000}))
     expect(JSON.parse(stdout)).toEqual(success)
     expect(client.convert.runAsync).not.toHaveBeenCalled()
     // Status updates go to stderr, never to stdout.
-    expect(stderrSpy).toHaveBeenCalledWith(JSON.stringify({splitId: 'split-1', status: 'ENQUEUED'}) + '\n')
+    expect(stderr).toContain(JSON.stringify({splitId: 'split-1', status: 'ENQUEUED'}))
+    expect(process.exitCode).toBeUndefined()
   })
 
-  it('sends a URL as image_url', async () => {
+  it('sends a URL source as url when nothing is cropped', async () => {
     const {client} = mockClient()
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
     await Split.run(['https://example.com/bundle.pdf', '-t', 'factura'])
     expect(client.split.create).toHaveBeenCalledWith({documentTypeCodeOptions: ['factura'], url: 'https://example.com/bundle.pdf'})
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('--no-wait returns the split_id right away', async () => {
+  it('with --extract, downloads a URL source first and splits and crops those same bytes', async () => {
+    const {client} = mockClient({...success, segments: [factura]})
+    const bytes = Buffer.from(await threePagePdf())
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(bytes))
+    await Split.run(['https://example.com/files/bundle.pdf?sig=abc', '-t', 'factura', '--extract'])
+
+    expect(fetch).toHaveBeenCalledWith('https://example.com/files/bundle.pdf?sig=abc', {signal: expect.any(AbortSignal)})
+    const params = client.split.create.mock.calls[0]![0]
+    expect(params.url).toBeUndefined()
+    expect(params.filename).toBe('bundle.pdf')
+    expect(Buffer.compare(params.file, bytes)).toBe(0)
+    expect((await PDFDocument.load(client.convert.runAsync.mock.calls[0]![0].file)).getPageCount()).toBe(2)
+  })
+
+  it('a URL that cannot be downloaded fails before the split starts', async () => {
+    const {client} = mockClient()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('nope', {status: 404, statusText: 'Not Found'}))
+    await expect(Split.run(['https://example.com/bundle.pdf', '-t', 'factura', '--extract'])).rejects.toThrow('EXIT')
+    expect(client.split.create).not.toHaveBeenCalled()
+    expect(stderr).toContain('Could not download https://example.com/bundle.pdf to crop it: 404')
+  })
+
+  it('an --output-dir that cannot be written fails before the split starts', async () => {
+    const {client} = mockClient()
+    const blocker = join(dir, 'a-file')
+    writeFileSync(blocker, 'x')
+    await expect(Split.run([file, '-t', 'factura', '--output-dir', join(blocker, 'crops')])).rejects.toThrow('EXIT')
+    expect(client.split.create).not.toHaveBeenCalled()
+    expect(stderr).toContain('cannot be written')
+  })
+
+  it('--no-wait returns the split_id right away (JSON when piped, key-value in a TTY)', async () => {
     const {splitWait} = mockClient()
     await Split.run([file, '-t', 'factura', '--no-wait'])
     expect(splitWait).not.toHaveBeenCalled()
@@ -133,27 +175,41 @@ describe('split', () => {
       status: 'ENQUEUED',
       status_url: 'https://app.docutray.com/api/split-async/status/split-1',
     })
+
+    stdout = ''
+    const isTTY = process.stdout.isTTY
+    process.stdout.isTTY = true
+    try {
+      await Split.run([file, '-t', 'factura', '--no-wait'])
+    } finally {
+      process.stdout.isTTY = isTTY
+    }
+
+    expect(stdout).toContain('Split ID:  split-1')
+    expect(stdout).toContain('Check it:  docutray split status split-1')
   })
 
   it('rejects --extract with --no-wait', async () => {
     const {client} = mockClient()
     await expect(Split.run([file, '-t', 'factura', '--no-wait', '--extract'])).rejects.toThrow('EXIT')
     expect(client.split.create).not.toHaveBeenCalled()
-    expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('do not combine them with --no-wait'))
+    expect(stderr).toContain('do not combine them with --no-wait')
   })
 
-  it('a FAILED split exits 1 with its error', async () => {
+  it('a FAILED split exits 1 with its error and how to read it', async () => {
     mockClient({...success, status: 'FAILED', segments: undefined, error: 'The model did not return one valid entry per page'})
     await expect(Split.run([file, '-t', 'factura'])).rejects.toThrow('EXIT')
     expect(exitSpy).toHaveBeenCalledWith(1)
-    expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('Split split-1 failed: The model did not return one valid entry'))
+    expect(stderr).toContain('Split split-1 failed: The model did not return one valid entry')
+    expect(stderr).toContain('docutray split status split-1')
   })
 
-  it('a timeout points to "split status"', async () => {
+  it('any error after the split started names it: a timeout points to "split status"', async () => {
     const {splitWait} = mockClient()
     splitWait.mockRejectedValue(new Error('Polling timed out after 1000ms'))
     await expect(Split.run([file, '-t', 'factura', '--timeout', '1'])).rejects.toThrow('EXIT')
-    expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('docutray split status split-1'))
+    expect(stderr).toContain('(splitId: split-1)')
+    expect(stderr).toContain('docutray split status split-1')
   })
 
   it('--output-dir saves the crop of every segment that is not otro', async () => {
@@ -173,14 +229,26 @@ describe('split', () => {
     expect(result.segments[1].skipped).toContain('otro')
   })
 
-  it('--extract crops and converts every segment that is not otro', async () => {
+  it('crops a region of a PDF page into a PNG (pdfjs-dist of this CLI)', async () => {
+    const {client} = mockClient({
+      ...success,
+      segments: [{...factura, pages: {start: 2, end: 2}, regions: [{page: 2, box: {x0: 0, y0: 0, x1: 0.5, y1: 0.5}}]}],
+    })
+    await Split.run([file, '-t', 'factura', '--extract'])
+    const params = client.convert.runAsync.mock.calls[0]![0]
+    expect(params.filename).toBe('segment-0-factura.png')
+    expect(Buffer.from(params.file).subarray(1, 4).toString()).toBe('PNG')
+    expect(JSON.parse(stdout).segments[0].crop.method).toBe('rendered')
+  })
+
+  it('--extract crops and converts every segment that is not otro, with the --metadata', async () => {
     const {client, convertWait} = mockClient()
-    await Split.run([file, '-t', 'factura', '--extract', '--timeout', '60'])
+    await Split.run([file, '-t', 'factura', '--extract', '--timeout', '60', '--metadata', '{"batch":"b1"}'])
 
     expect(client.convert.runAsync).toHaveBeenCalledTimes(1)
     const params = client.convert.runAsync.mock.calls[0]![0]
     expect(params).toMatchObject({
-      documentMetadata: {segment_index: 0, split_id: 'split-1'},
+      documentMetadata: {batch: 'b1', segment_index: 0, split_id: 'split-1'},
       documentTypeCode: 'factura',
       filename: 'segment-0-factura.pdf',
     })
@@ -190,30 +258,35 @@ describe('split', () => {
     const result = JSON.parse(stdout)
     expect(result.segments[0].conversion).toEqual({conversion_id: 'conv-1', data: {folio: '1'}, error: null, status: 'SUCCESS', validation: null})
     expect(result.segments[1].conversion).toBeUndefined()
+    expect(process.exitCode).toBeUndefined()
     expect(exitSpy).not.toHaveBeenCalled()
   })
 
-  it('--extract exits 1 when a conversion ends in ERROR, after printing every segment', async () => {
+  it('--extract sets exit code 1 when a conversion ends in ERROR, after printing every segment', async () => {
     const {convertWait} = mockClient()
     convertWait.mockResolvedValue({conversion_id: 'conv-1', status: 'ERROR', data: null, error: 'boom', validation: null})
-    await expect(Split.run([file, '-t', 'factura', '--extract'])).rejects.toThrow('EXIT')
+    await Split.run([file, '-t', 'factura', '--extract'])
     expect(JSON.parse(stdout).segments[0].conversion.error).toBe('boom')
+    // process.exitCode, not this.exit(): a large JSON on a pipe is not cut.
+    expect(process.exitCode).toBe(1)
+    expect(exitSpy).not.toHaveBeenCalled()
   })
 
   it('--extract keeps going when a conversion times out, and prints every segment with split_id', async () => {
     // Reviewer scenario: two segments, c1 SUCCESS, c2 still PROCESSING at the timeout.
-    const boleta = {...factura, index: 1, document_type: {...factura.document_type, code: 'boleta'}, pages: {start: 3, end: 3}}
     const {client} = mockClient({...success, segments: [factura, boleta]})
     const c1Wait = vi.fn().mockResolvedValue({conversion_id: 'c1', status: 'SUCCESS', data: {folio: '1'}, error: null, validation: null})
     const c2Wait = vi.fn().mockImplementation(async ({onStatus}: {onStatus: (s: {status: string}) => void}) => {
       onStatus({status: 'PROCESSING'})
       throw new Error('Polling timed out after 3000ms')
     })
-    client.convert.runAsync
-      .mockResolvedValueOnce({conversion_id: 'c1', status: 'ENQUEUED', wait: c1Wait})
-      .mockResolvedValueOnce({conversion_id: 'c2', status: 'ENQUEUED', wait: c2Wait})
+    client.convert.runAsync.mockImplementation(async (params: {documentTypeCode: string}) =>
+      params.documentTypeCode === 'factura'
+        ? {conversion_id: 'c1', status: 'ENQUEUED', wait: c1Wait}
+        : {conversion_id: 'c2', status: 'ENQUEUED', wait: c2Wait},
+    )
 
-    await expect(Split.run([file, '-t', 'factura,boleta', '--extract', '--timeout', '3', '--json'])).rejects.toThrow('EXIT')
+    await Split.run([file, '-t', 'factura,boleta', '--extract', '--timeout', '3', '--json'])
 
     const result = JSON.parse(stdout)
     expect(result.split_id).toBe('split-1')
@@ -223,17 +296,19 @@ describe('split', () => {
       error: 'Polling timed out after 3000ms. Check it later with "docutray convert status c2".',
       status: 'PROCESSING',
     })
-    expect(exitSpy).toHaveBeenCalledWith(1)
+    expect(process.exitCode).toBe(1)
   })
 
   it('--extract records a failed start or crop on its segment and converts the rest', async () => {
-    const boleta = {...factura, index: 1, document_type: {...factura.document_type, code: 'boleta'}, pages: {start: 3, end: 3}}
     const outside = {...factura, index: 2, document_type: {...factura.document_type, code: 'guia'}, pages: {start: 7, end: 7}}
     const {client} = mockClient({...success, segments: [factura, outside, boleta]})
     const quota = Object.assign(new Error('Payment Required'), {statusCode: 402, body: {error: 'Monthly page quota exceeded'}})
-    client.convert.runAsync.mockRejectedValueOnce(quota)
+    client.convert.runAsync.mockImplementation(async (params: {documentTypeCode: string}) => {
+      if (params.documentTypeCode === 'factura') throw quota
+      return {conversion_id: 'conv-1', status: 'ENQUEUED', wait: vi.fn().mockResolvedValue({conversion_id: 'conv-1', status: 'SUCCESS', data: {}, error: null, validation: null})}
+    })
 
-    await expect(Split.run([file, '-t', 'factura,boleta,guia', '--extract'])).rejects.toThrow('EXIT')
+    await Split.run([file, '-t', 'factura,boleta,guia', '--extract'])
 
     const [first, second, third] = JSON.parse(stdout).segments
     expect(first.error).toBe('Could not start the conversion of segment 0: Monthly page quota exceeded (402)')
@@ -241,31 +316,68 @@ describe('split', () => {
     expect(second.error).toContain('Could not crop segment 2: The file has 3 pages')
     expect(third.conversion).toMatchObject({conversion_id: 'conv-1', status: 'SUCCESS'})
     expect(client.convert.runAsync).toHaveBeenCalledTimes(2)
+    expect(process.exitCode).toBe(1)
   })
 
-  it('a URL that cannot be downloaded keeps the split in the output', async () => {
-    mockClient()
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('nope', {status: 404, statusText: 'Not Found'}))
-    await expect(Split.run(['https://example.com/bundle.pdf', '-t', 'factura', '--extract'])).rejects.toThrow('EXIT')
-    const result = JSON.parse(stdout)
-    expect(result.split_id).toBe('split-1')
-    expect(result.extract_error).toContain('Could not download https://example.com/bundle.pdf to crop it: 404')
-    expect(fetch).toHaveBeenCalledWith('https://example.com/bundle.pdf', {signal: expect.any(AbortSignal)})
+  it('a TIFF with a partial region is not converted: the segment gets an error', async () => {
+    const tiff = join(dir, 'photo.tiff')
+    writeFileSync(tiff, Buffer.from('II*\0rest-of-a-tiff'))
+    const {client} = mockClient({
+      ...success,
+      page_count: 1,
+      segments: [{...factura, pages: {start: 1, end: 1}, regions: [{page: 1, box: {x0: 0, y0: 0, x1: 0.5, y1: 0.5}}]}],
+    })
+    await Split.run([tiff, '-t', 'factura', '--extract'])
+    const [segment] = JSON.parse(stdout).segments
+    expect(segment.crop.method).toBe('whole-file')
+    expect(segment.error).toContain('Segment 0 was not cropped')
+    expect(client.convert.runAsync).not.toHaveBeenCalled()
+    expect(process.exitCode).toBe(1)
   })
 
-  it('prints a table in a TTY', async () => {
-    mockClient()
+  it('--extract runs at most 4 conversions at a time', async () => {
+    const segments = Array.from({length: 6}, (_, i) => ({...factura, index: i, pages: {start: 1, end: 1}}))
+    const {client} = mockClient({...success, segments})
+    let inFlight = 0
+    let peak = 0
+    client.convert.runAsync.mockImplementation(async () => ({
+      conversion_id: 'c',
+      status: 'ENQUEUED',
+      wait: async () => {
+        inFlight++
+        peak = Math.max(peak, inFlight)
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        inFlight--
+        return {conversion_id: 'c', status: 'SUCCESS', data: {}, error: null, validation: null}
+      },
+    }))
+    await Split.run([file, '-t', 'factura', '--extract'])
+    expect(client.convert.runAsync).toHaveBeenCalledTimes(6)
+    expect(peak).toBe(4)
+  })
+
+  it('prints a table, the data and its validation in a TTY', async () => {
+    const {convertWait} = mockClient({...success, page_count: null})
+    convertWait.mockResolvedValue({
+      conversion_id: 'conv-1',
+      status: 'SUCCESS',
+      data: {folio: '1'},
+      error: null,
+      validation: {valid: false, errors: [{field: 'total', message: 'total is required'}], warnings: []},
+    })
     const isTTY = process.stdout.isTTY
     process.stdout.isTTY = true
     try {
-      await Split.run([file, '-t', 'factura'])
+      await Split.run([file, '-t', 'factura', '--extract'])
     } finally {
       process.stdout.isTTY = isTTY
     }
 
-    expect(stdout).toContain('Split split-1: 2 segments, 3 pages')
+    expect(stdout).toContain('✓ Split split-1: 2 segments, unknown number of pages')
     expect(stdout).toMatch(/INDEX\s+TYPE\s+PAGES\s+CONFIDENCE\s+REGIONS\s+SHARED\s+RESULT/)
-    expect(stdout).toMatch(/0\s+factura\s+1-2\s+high\s+-/)
+    expect(stdout).toMatch(/0\s+factura\s+1-2\s+high\s+-\s+SUCCESS conv-1/)
+    expect(stdout).toContain('"folio": "1"')
+    expect(stdout).toContain('Validation:')
   })
 })
 
