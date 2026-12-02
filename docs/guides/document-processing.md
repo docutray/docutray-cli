@@ -81,7 +81,7 @@ The result has one **segment** per document: its `pages` (1-based, inclusive; tw
 Split does not extract data. With `--extract`, the CLI crops each segment on your machine (the segment's pages, or each region with a 2 % margin when a page holds more than one document) and starts one conversion per segment (up to 4 at a time), which is billed by the pages of its crop and carries your `--metadata` plus `split_id` and `segment_index`. Each segment of the output then has a `crop` and a `conversion` with its `conversion_id`, `status`, `data`, `validation` and `error`. What failed shows in one of two places, and the other segments go on either way:
 
 - **The conversion ran and failed, or timed out**: `conversion.status` is not `SUCCESS` (`ERROR`, or the last status seen before the timeout) and `conversion.error` says why; after a timeout, read it later with `docutray convert status <conversion_id>`.
-- **The segment never reached a conversion** (it could not be cropped or saved, or the conversion could not start, for example a `402` quota error): the segment has its own `error` and no `conversion`.
+- **The segment never reached a conversion** (it could not be cropped or saved, or the conversion could not start, for example a `402` quota error): the segment has its own `error` and no `conversion`. This includes a TIFF whose segment covers only part of the image, which cannot be cropped and is not converted: convert the TIFF to PNG or PDF before splitting.
 
 The output keeps the `split_id` and every segment, and the command exits with code 1 if any segment failed.
 
@@ -94,7 +94,8 @@ jq '.segments[] | select(.conversion and .conversion.status != "SUCCESS") | {ind
 # Segments that never reached a conversion
 jq '.segments[] | select(.error) | {index, error}' bundle.json
 ```
- A TIFF whose segment covers only part of the image cannot be cropped: that segment gets an `error` and is not converted (convert the TIFF to PNG or PDF first). `--output-dir` writes the crops as `segment-<index>-<code>` with the crop's extension (`.pdf`, `.png`, or the original image's when a whole image is the segment).
+
+`--output-dir` writes the crops as `segment-<index>-<code>` with the crop's extension (`.pdf`, `.png`, or the original image's when a whole image is the segment).
 
 With `--extract` or `--output-dir`, a URL source is downloaded first and the split is started with those bytes, so the crops always come from the file that was split. Its type comes from the response's `Content-Type`, or from the bytes when that header is generic (URLs such as `/files/123/download` or `?id=` have no extension). Because the file is uploaded, `--metadata` values must then be flat (strings, numbers, booleans or null), as with a local file.
 
