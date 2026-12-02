@@ -5,6 +5,15 @@ All notable changes to `@docutray/cli` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `docutray split <file|url> --types a,b`: split a file with several documents into typed segments (page ranges, document type among the candidates or `otro`, beta regions) ([docutray/docutray#1364](https://github.com/docutray/docutray/issues/1364)). Waits by default (`--no-wait` returns the `split_id`, `--timeout` bounds the polling) and accepts `--metadata`.
+- `docutray split --extract`: crops every segment that is not `otro` on this machine and converts it with its document type; each segment of the output gets its `crop` and `conversion`. `--output-dir` saves the crops as `segment-<index>-<code>.pdf` or `.png`.
+- `docutray split status <split-id>`.
+- Dependencies `pdf-lib` and `pdfjs-dist`, used by the crop of `docutray/split` from the Node SDK. Requires `docutray` (Node SDK) with split support.
+
 ## [0.5.1] - 2026-10-15
 
 ### Fixed

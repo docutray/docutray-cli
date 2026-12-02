@@ -57,6 +57,29 @@ docutray convert invoice.pdf --type electronic-invoice --metadata '{"orderId":"O
 
 Metadata is stored with the conversion result and included in webhook payloads.
 
+## Splitting a file into documents
+
+The `split` command finds where each document of a multi-document file starts and ends (a scanned bundle of invoices and receipts, a photo of three receipts) and tells you its type among the candidates you pass with `--types`. Pages that match none get the implicit type `otro`: do not pass it.
+
+```bash
+# Split a bundle among two candidate types (1 to 20 codes)
+docutray split bundle.pdf --types factura,boleta
+
+# Split, then crop every segment that is not "otro" and convert it with its type
+docutray split bundle.pdf --types factura,boleta --extract
+
+# Save every segment as its own file without converting it
+docutray split photo.jpg --types boleta --output-dir crops
+
+# Start the split and check it later
+docutray split bundle.pdf --types factura --no-wait
+docutray split status cm5vm9hx30001m5cgh0p9v8qa
+```
+
+The result has one **segment** per document: its `pages` (1-based, inclusive; two consecutive segments can share their border page), its `document_type` with `confidence_level`, and, in beta, its `regions` on each page with `flags.multiple_documents_on_page`. Split accepts a PDF up to 100 pages or a single-page image, and it is billed by the file's pages.
+
+Split does not extract data. With `--extract`, the CLI crops each segment on your machine (the segment's pages, or each region with a 2 % margin when a page holds more than one document) and starts one conversion per segment, which is billed by the pages of its crop. Each segment of the output then has a `crop` and a `conversion` with its `data`; the command exits with code 1 if a conversion fails. `--output-dir` writes the crops as `segment-<index>-<code>.pdf` or `.png`.
+
 ## Identifying documents
 
 The `identify` command analyzes a document and returns the best-matching document type with a confidence score. By default it considers all document types of your organization, drafts included. Public platform types are only considered when you name them with `--types`, and with a platform (admin) API key you must always pass `--types`.

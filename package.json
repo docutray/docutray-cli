@@ -1,7 +1,7 @@
 {
   "name": "@docutray/cli",
   "version": "0.6.0",
-  "description": "Official DocuTray CLI — AI-powered document processing from the command line",
+  "description": "Official DocuTray CLI \u2014 AI-powered document processing from the command line",
   "author": "DocuTray",
   "license": "MIT",
   "repository": {
@@ -59,6 +59,9 @@
       },
       "types:rules": {
         "description": "Read, save and test the DSL business rules of a document type. Rules are validated against the extracted data after the JSON Schema, and the result appears as validation in convert output."
+      },
+      "split": {
+        "description": "Split a file with several documents into typed segments, and check a split's status. Split does not extract data: use --extract to crop and convert each segment."
       }
     }
   },
@@ -66,7 +69,9 @@
     "@oclif/core": "^4",
     "@oclif/plugin-autocomplete": "^3.2.45",
     "docutray": "^0.2.0",
-    "open": "^11.0.0"
+    "open": "^11.0.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^5.7.284"
   },
   "devDependencies": {
     "@types/node": "^20",
