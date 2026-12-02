@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-02
+
 ### Fixed
 
 - `docs/guides/document-processing.md`: with `split --extract`, a conversion that ran and failed (or timed out) shows as `conversion.status` other than `SUCCESS` with `conversion.error`, not as the segment's `error`, which is only for segments that never reached a conversion; `jq` examples use `.conversion.status`.
@@ -142,6 +144,7 @@ Refinements to the OAuth2 login flow introduced in 0.2.0 ([#27]):
 
 - README heading hierarchy and an outdated `--table` flag reference.
 
+[0.7.1]: https://github.com/docutray/docutray-cli/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/docutray/docutray-cli/compare/v0.6.0...v0.7.0
 [0.5.1]: https://github.com/docutray/docutray-cli/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/docutray/docutray-cli/compare/v0.4.1...v0.5.0
