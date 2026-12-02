@@ -194,28 +194,36 @@ ARGUMENTS
   SOURCE  File path or URL of the file to split
 
 FLAGS
-  -t, --types=<value>       (required) Comma-separated candidate document type
-                            codes, 1 to 20 (see: docutray types list). Do not
-                            include "otro": it is implicit
-      --extract             Crop every segment that is not "otro" on this
-                            machine and convert it with its document type (up to
-                            4 at a time); each segment gets a "conversion" with
-                            its data
-      --json                Output as JSON (default when piped)
-      --metadata=<value>    JSON object attached to the split and to each
-                            conversion of --extract, up to 64 KB (e.g.
-                            '{"key":"value"}'). With a local file, values must
-                            be strings, numbers, booleans or null. The key
-                            "_split" is reserved
-      --output-dir=<value>  Save the crop of every segment that is not "otro" in
-                            this directory, as segment-<index>-<code> with the
-                            extension of the crop (.pdf, .png, or the original
-                            image's)
-      --timeout=<value>     [default: 1800] Polling timeout in seconds, for the
-                            split and for each conversion of --extract. A
-                            timeout does not cancel the split
-      --[no-]wait           Wait for the split to finish (use --no-wait to
-                            return the split_id right away)
+  -t, --types=<value>
+      (required) Comma-separated candidate document type codes, 1 to 20 (see:
+      docutray types list). Do not include "otro": it is implicit
+
+  --extract
+      Crop every segment that is not "otro" on this machine and convert it with
+      its document type (up to 4 at a time); each segment gets a "conversion" with
+      its data
+
+  --json
+      Output as JSON (default when piped)
+
+  --metadata=<value>
+      JSON object attached to the split and to each conversion of --extract, up to
+      64 KB (e.g. '{"key":"value"}'). With a local file, or a URL with --extract
+      or --output-dir (the file is uploaded), values must be strings, numbers,
+      booleans or null. The key "_split" is reserved
+
+  --output-dir=<value>
+      Save the crop of every segment that is not "otro" in this directory, as
+      segment-<index>-<code> with the extension of the crop (.pdf, .png, or the
+      original image's)
+
+  --timeout=<value>
+      [default: 1800] Polling timeout in seconds, for the split and for each
+      conversion of --extract. A timeout does not cancel the split
+
+  --[no-]wait
+      Wait for the split to finish (use --no-wait to return the split_id right
+      away)
 
 DESCRIPTION
   Split a file that holds several documents (a scanned bundle, an expense report

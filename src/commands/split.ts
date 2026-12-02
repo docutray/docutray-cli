@@ -1,7 +1,7 @@
 import {Args, Flags} from '@oclif/core'
 import type {ConversionStatus, SplitParams, SplitSegment, SplitStatus} from 'docutray'
 import {accessSync, constants, mkdirSync, readFileSync, writeFileSync} from 'node:fs'
-import {basename, join} from 'node:path'
+import {basename, extname, join} from 'node:path'
 
 import {BaseCommand} from '../base-command.js'
 import {createClient} from '../client.js'
@@ -20,6 +20,17 @@ import {parseJsonFlag, validateSource} from '../validators.js'
 
 /** Conversions of --extract in flight at the same time. */
 const EXTRACT_CONCURRENCY = 4
+
+/** File types split accepts, with the extension used when a downloaded name has none. */
+const EXTENSIONS: Record<string, string> = {
+  'application/pdf': '.pdf',
+  'image/bmp': '.bmp',
+  'image/gif': '.gif',
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/tiff': '.tiff',
+  'image/webp': '.webp',
+}
 
 /** What happened to one segment with --extract or --output-dir. */
 interface SegmentOutput {
@@ -57,7 +68,7 @@ export default class Split extends BaseCommand {
   static flags = {
     extract: Flags.boolean({default: false, description: 'Crop every segment that is not "otro" on this machine and convert it with its document type (up to 4 at a time); each segment gets a "conversion" with its data'}),
     json: Flags.boolean({default: false, description: 'Output as JSON (default when piped)'}),
-    metadata: Flags.string({description: 'JSON object attached to the split and to each conversion of --extract, up to 64 KB (e.g. \'{"key":"value"}\'). With a local file, values must be strings, numbers, booleans or null. The key "_split" is reserved'}),
+    metadata: Flags.string({description: 'JSON object attached to the split and to each conversion of --extract, up to 64 KB (e.g. \'{"key":"value"}\'). With a local file, or a URL with --extract or --output-dir (the file is uploaded), values must be strings, numbers, booleans or null. The key "_split" is reserved'}),
     'output-dir': Flags.string({description: 'Save the crop of every segment that is not "otro" in this directory, as segment-<index>-<code> with the extension of the crop (.pdf, .png, or the original image\'s)'}),
     // A 100-page split runs its calls one after another (300 s deadline each): convert's 300 s is far too short.
     timeout: Flags.integer({default: 1800, description: 'Polling timeout in seconds, for the split and for each conversion of --extract. A timeout does not cancel the split', min: 1}),
@@ -92,12 +103,25 @@ export default class Split extends BaseCommand {
 
       // To crop, the bytes that were split: a URL is downloaded once and sent
       // as the file, so an expiring or changing URL cannot differ from the crop.
-      const filename = isUrl ? basename(new URL(args.source).pathname) || 'document' : basename(args.source)
-      const file = isUrl ? (cropping ? await download(args.source, flags.timeout * 1000) : undefined) : readFileSync(args.source)
+      let filename = basename(args.source)
+      let file: Buffer | undefined
+      let contentType: string | undefined
+      if (!isUrl) {
+        file = readFileSync(args.source)
+      } else if (cropping) {
+        const downloaded = await download(args.source, flags.timeout * 1000)
+        file = downloaded.bytes
+        contentType = downloaded.contentType
+        filename = downloadedFilename(args.source, contentType)
+      }
+
+      if (file && metadata) assertFlatMetadata(metadata, isUrl)
       const params: SplitParams = {
         documentTypeCodeOptions,
         ...(metadata && {documentMetadata: metadata}),
-        ...(file ? {file, filename} : {url: args.source}),
+        ...(file
+          ? {file, filename, ...(contentType && {contentType: contentType as SplitParams['contentType']})}
+          : {url: args.source}),
       }
 
       const split = await client.split.create(params)
@@ -131,6 +155,7 @@ export default class Split extends BaseCommand {
       // From here on the split exists (and conversions get billed): whatever
       // fails, the output keeps split_id and every segment, and the exit code flags it.
       const segments = await processSegments(client, result, file, cropSegment, {
+        contentType,
         extract: flags.extract,
         filename,
         metadata,
@@ -184,10 +209,64 @@ function progress(update: {conversionId?: string; segment?: number; splitId: str
   }
 }
 
-async function download(url: string, timeoutMs: number): Promise<Buffer> {
+/**
+ * Downloads a URL source to split and crop it. Its type comes from the
+ * response's Content-Type when it is one split accepts, else from the bytes:
+ * a URL without an extension (`/files/123/download`, `?id=`) is common.
+ */
+async function download(url: string, timeoutMs: number): Promise<{bytes: Buffer; contentType: string}> {
   const response = await fetch(url, {signal: AbortSignal.timeout(timeoutMs)})
   if (!response.ok) throw new Error(`Could not download ${url} to crop it: ${response.status} ${response.statusText}`)
-  return Buffer.from(await response.arrayBuffer())
+  const bytes = Buffer.from(await response.arrayBuffer())
+  const header = normalizeType(response.headers.get('content-type'))
+  const contentType = (header && EXTENSIONS[header] ? header : undefined) ?? sniffType(bytes)
+  if (!contentType) {
+    throw new Error(
+      `Could not tell the type of ${url} (Content-Type: ${response.headers.get('content-type') ?? 'none'}): split accepts PDF, JPEG, PNG, GIF, BMP, WebP and TIFF`,
+    )
+  }
+
+  return {bytes, contentType}
+}
+
+function normalizeType(value: null | string): string | undefined {
+  const type = value?.split(';')[0]?.trim().toLowerCase()
+  return type === 'image/jpg' ? 'image/jpeg' : type || undefined
+}
+
+/** MIME type from the first bytes of a file. */
+function sniffType(bytes: Buffer): string | undefined {
+  const ascii = (start: number, end: number) => bytes.subarray(start, end).toString('latin1')
+  if (ascii(0, 5) === '%PDF-') return 'application/pdf'
+  if (bytes[0] === 0x89 && ascii(1, 4) === 'PNG') return 'image/png'
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg'
+  if (ascii(0, 4) === 'GIF8') return 'image/gif'
+  if (ascii(0, 2) === 'BM') return 'image/bmp'
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp'
+  if (ascii(0, 4) === 'II*\0' || ascii(0, 4) === 'MM\0*') return 'image/tiff'
+  return undefined
+}
+
+/** The URL's last path segment, with the extension of its type when it has none. */
+function downloadedFilename(url: string, contentType: string): string {
+  const name = basename(new URL(url).pathname) || 'document'
+  const extension = EXTENSIONS[contentType]!
+  const current = extname(name).toLowerCase()
+  const matches = current === extension || (contentType === 'image/jpeg' && current === '.jpeg') || (contentType === 'image/tiff' && current === '.tif')
+  return matches ? name : `${name}${extension}`
+}
+
+/** An uploaded file (multipart) only carries primitive metadata values. */
+function assertFlatMetadata(metadata: Record<string, unknown>, isUrl: boolean): void {
+  const nested = Object.entries(metadata).filter(([, value]) => value !== null && typeof value === 'object').map(([key]) => key)
+  if (nested.length === 0) return
+  const why = isUrl
+    ? 'with --extract or --output-dir the URL is downloaded and uploaded as a file'
+    : 'a local file is uploaded'
+  const fix = isUrl
+    ? 'flatten them, or split the URL without --extract and --output-dir to send nested metadata'
+    : 'flatten them (for example "batch_id" instead of {"batch": {"id": …}})'
+  throw new Error(`--metadata values must be strings, numbers, booleans or null because ${why} (nested: ${nested.join(', ')}): ${fix}`)
 }
 
 /** Runs `task` over `items` with at most `limit` in flight. */
@@ -209,7 +288,7 @@ async function processSegments(
   result: SplitStatus,
   file: Buffer,
   cropSegment: CropSegment,
-  options: {extract: boolean; filename: string; metadata?: Record<string, unknown>; outputDir?: string; timeoutMs: number},
+  options: {contentType?: string; extract: boolean; filename: string; metadata?: Record<string, unknown>; outputDir?: string; timeoutMs: number},
 ): Promise<SplitSegmentOutput[]> {
   const outputs: SplitSegmentOutput[] = (result.segments ?? []).map((segment) =>
     segment.document_type.code === 'otro' ? {...segment, skipped: 'otro: no document type to extract'} : {...segment},
@@ -223,7 +302,7 @@ async function processSegments(
       const {index} = output
       let crop: Awaited<ReturnType<CropSegment>>
       try {
-        crop = await cropSegment(file, output, {filename: options.filename})
+        crop = await cropSegment(file, output, {contentType: options.contentType, filename: options.filename})
       } catch (error) {
         output.error = `Could not crop segment ${index}: ${errorMessage(error)}`
         return

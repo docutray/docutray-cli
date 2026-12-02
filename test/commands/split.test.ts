@@ -149,6 +149,59 @@ describe('split', () => {
     expect((await PDFDocument.load(client.convert.runAsync.mock.calls[0]![0].file)).getPageCount()).toBe(2)
   })
 
+  it('a URL without an extension and a generic Content-Type is typed from its bytes', async () => {
+    const {client} = mockClient({...success, segments: [factura]})
+    const bytes = Buffer.from(await threePagePdf())
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(bytes, {headers: {'content-type': 'application/octet-stream'}}),
+    )
+    await Split.run(['https://example.com/files/123/download', '-t', 'factura', '--extract'])
+
+    const params = client.split.create.mock.calls[0]![0]
+    expect(params).toMatchObject({contentType: 'application/pdf', filename: 'download.pdf'})
+    expect(client.convert.runAsync.mock.calls[0]![0]).toMatchObject({filename: 'segment-0-factura.pdf'})
+    expect(process.exitCode).toBeUndefined()
+  })
+
+  it('a URL without an extension takes its type from a supported Content-Type', async () => {
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+      'base64',
+    )
+    const {client} = mockClient({...success, page_count: 1, segments: [{...factura, pages: {start: 1, end: 1}}]})
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(png, {headers: {'content-type': 'image/png; charset=binary'}}))
+    await Split.run(['https://drive.example.com/uc?id=abc', '-t', 'factura', '--output-dir', join(dir, 'crops')])
+
+    expect(client.split.create.mock.calls[0]![0]).toMatchObject({contentType: 'image/png', filename: 'uc.png'})
+    expect(JSON.parse(stdout).segments[0].crop).toMatchObject({contentType: 'image/png', filename: 'segment-0-factura.png'})
+  })
+
+  it('a downloaded file of unknown type fails before the split starts', async () => {
+    const {client} = mockClient()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('<html>login</html>', {headers: {'content-type': 'text/html'}}))
+    await expect(Split.run(['https://example.com/share/abc', '-t', 'factura', '--extract'])).rejects.toThrow('EXIT')
+    expect(client.split.create).not.toHaveBeenCalled()
+    expect(stderr).toContain('Could not tell the type of https://example.com/share/abc (Content-Type: text/html)')
+  })
+
+  it('nested --metadata with a URL and --extract fails before the split, without suggesting a URL', async () => {
+    const {client} = mockClient()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(Buffer.from(await threePagePdf())))
+    await expect(
+      Split.run(['https://example.com/bundle.pdf', '-t', 'factura', '--extract', '--metadata', '{"batch":{"id":1}}']),
+    ).rejects.toThrow('EXIT')
+    expect(client.split.create).not.toHaveBeenCalled()
+    expect(stderr).toContain('the URL is downloaded and uploaded as a file (nested: batch)')
+    expect(stderr).toContain('split the URL without --extract and --output-dir')
+  })
+
+  it('nested --metadata with a local file fails before the split', async () => {
+    const {client} = mockClient()
+    await expect(Split.run([file, '-t', 'factura', '--metadata', '{"batch":{"id":1}}'])).rejects.toThrow('EXIT')
+    expect(client.split.create).not.toHaveBeenCalled()
+    expect(stderr).toContain('a local file is uploaded (nested: batch)')
+  })
+
   it('a URL that cannot be downloaded fails before the split starts', async () => {
     const {client} = mockClient()
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('nope', {status: 404, statusText: 'Not Found'}))

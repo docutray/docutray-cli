@@ -25,8 +25,8 @@ FLAGS
                             (up to 4 at a time); each segment gets a "conversion" with its data
       --json                Output as JSON (default when piped)
       --metadata=<value>    JSON object attached to the split and to each conversion of --extract, up to 64 KB (e.g.
-                            '{"key":"value"}'). With a local file, values must be strings, numbers, booleans or null.
-                            The key "_split" is reserved
+                            '{"key":"value"}'). With a local file, or a URL with --extract or --output-dir (the file is
+                            uploaded), values must be strings, numbers, booleans or null. The key "_split" is reserved
       --output-dir=<value>  Save the crop of every segment that is not "otro" in this directory, as
                             segment-<index>-<code> with the extension of the crop (.pdf, .png, or the original image's)
       --timeout=<value>     [default: 1800] Polling timeout in seconds, for the split and for each conversion of
