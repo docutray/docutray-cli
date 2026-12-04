@@ -1,5 +1,5 @@
 import {Args, Flags} from '@oclif/core'
-import {isValidationValid, type ValidationResult} from 'docutray'
+import {type DocumentTypeValidateParams, isValidationValid, type ValidationResult} from 'docutray'
 
 import {BaseCommand} from '../../../base-command.js'
 import {createClient} from '../../../client.js'
@@ -19,11 +19,13 @@ export default class TypesRulesTest extends BaseCommand {
     {command: '<%= config.bin %> types rules test invoice --data extracted.json', description: 'Validate data against the stored rules'},
     {command: '<%= config.bin %> types rules test invoice --data extracted.json --rules rules.dsl', description: 'Try new rules without saving them'},
     {command: '<%= config.bin %> convert invoice.pdf -t invoice | jq .data | <%= config.bin %> types rules test invoice --data -', description: 'Validate freshly extracted data from stdin'},
+    {command: '<%= config.bin %> types rules test invoice --data extracted.json --reference-date 2024-03-31', description: 'Evaluate "today" in the rules as March 31, 2024'},
   ]
 
   static flags = {
     data: Flags.string({description: 'Document data to validate: JSON file path, inline JSON, or "-" for stdin', required: true}),
     json: Flags.boolean({default: false, description: 'Output as JSON (default when piped)'}),
+    'reference-date': Flags.string({description: 'Date that "today" stands for in the DSL rules, as a UTC day YYYY-MM-DD (e.g. 2024-03-31). Defaults to the current UTC date. Use it to reproduce a validation from another day or to get a stable result in scripts and CI'}),
     rules: Flags.string({description: 'DSL rules to test instead of the stored ones: file path, "-" for stdin, or inline text. A value that looks like a path (no spaces, with / or a .dsl/.txt extension) must exist'}),
   }
 
@@ -39,18 +41,36 @@ export default class TypesRulesTest extends BaseCommand {
         throw new Error('Only one of --data and --rules can read from stdin')
       }
 
+      // The API validates the format (400 "referenceDate must be a valid YYYY-MM-DD date").
+      const referenceDate = flags['reference-date']
       const data = readDataInput(flags.data)
-      const params = flags.rules === undefined ? undefined : {dslRules: readRulesInput(flags.rules)}
+      const dslRules = flags.rules === undefined ? undefined : readRulesInput(flags.rules)
+      if (dslRules?.trim() === '') throw new Error('The rules are empty. Omit --rules to use the stored rules.')
 
-      if (params?.dslRules.trim() === '') throw new Error('The rules are empty. Omit --rules to use the stored rules.')
+      // Only the keys that were given: without --rules the SDK sends the data alone as the body.
+      const params: DocumentTypeValidateParams | undefined =
+        dslRules === undefined && referenceDate === undefined
+          ? undefined
+          : {...(dslRules === undefined ? {} : {dslRules}), ...(referenceDate === undefined ? {} : {referenceDate})}
 
       const client = createClient()
       const id = await resolveDocumentTypeId(client, args.code)
       const result = await client.documentTypes.validate(id, data, params)
+      if (referenceDate !== undefined && result.referenceDate !== referenceDate) {
+        // A result computed for another day must not pass or fail a gate silently.
+        const reported = result.referenceDate === undefined ? 'no referenceDate' : `referenceDate ${result.referenceDate}`
+        throw new Error(
+          `--reference-date ${referenceDate} was not applied: the API reported ${reported}. ` +
+            'This API deployment may not support referenceDate; the result is not shown because it was computed for another date.',
+        )
+      }
+
       valid = isValidationValid(result)
 
       if (isInteractive()) {
-        process.stdout.write(formatValidationOutcome({issues: issuesOf(result), valid}).join('\n') + '\n')
+        const today =
+          result.referenceDate === undefined ? undefined : {date: result.referenceDate, requested: result.referenceDate === referenceDate}
+        process.stdout.write(formatValidationOutcome({issues: issuesOf(result), today, valid}).join('\n') + '\n')
       } else {
         outputJson(result)
       }

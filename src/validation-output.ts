@@ -18,14 +18,22 @@ function formatIssue(issue: DisplayIssue): string {
 /**
  * Human-readable lines for a validation outcome: a summary line followed by
  * one line per issue. Shared by the validation of a conversion and the
- * dry-run of DSL rules.
+ * dry-run of DSL rules. `today` is the date the rules used for `today`, with
+ * whether it was requested or the API's current UTC date.
  */
-export function formatValidationOutcome(outcome: {issues: DisplayIssue[]; valid: boolean}): string[] {
+export function formatValidationOutcome(outcome: {
+  issues: DisplayIssue[]
+  today?: {date: string; requested: boolean}
+  valid: boolean
+}): string[] {
   const errors = outcome.issues.filter((i) => i.severity === 'error').length
   const warnings = outcome.issues.length - errors
   const counts = `${plural(errors, 'error')}, ${plural(warnings, 'warning')}`
   const summary = outcome.valid ? `\u2713 valid (${counts})` : `\u2717 invalid (${counts})`
-  return [`Validation:  ${summary}`, ...outcome.issues.map((issue) => formatIssue(issue))]
+  const today = outcome.today
+    ? [`Today:       ${outcome.today.date} (${outcome.today.requested ? '--reference-date' : 'current UTC date'})`]
+    : []
+  return [...today, `Validation:  ${summary}`, ...outcome.issues.map((issue) => formatIssue(issue))]
 }
 
 /**

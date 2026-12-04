@@ -294,16 +294,19 @@ Validate document data against a document type's JSON Schema and DSL rules witho
 
 ```
 USAGE
-  $ docutray types:rules:test CODE --data <value> [--json] [--rules <value>]
+  $ docutray types:rules:test CODE --data <value> [--json] [--reference-date <value>] [--rules <value>]
 
 ARGUMENTS
   CODE  Document type code
 
 FLAGS
-  --data=<value>   (required) Document data to validate: JSON file path, inline JSON, or "-" for stdin
-  --json           Output as JSON (default when piped)
-  --rules=<value>  DSL rules to test instead of the stored ones: file path, "-" for stdin, or inline text. A value that
-                   looks like a path (no spaces, with / or a .dsl/.txt extension) must exist
+  --data=<value>            (required) Document data to validate: JSON file path, inline JSON, or "-" for stdin
+  --json                    Output as JSON (default when piped)
+  --reference-date=<value>  Date that "today" stands for in the DSL rules, as a UTC day YYYY-MM-DD (e.g. 2024-03-31).
+                            Defaults to the current UTC date. Use it to reproduce a validation from another day or to
+                            get a stable result in scripts and CI
+  --rules=<value>           DSL rules to test instead of the stored ones: file path, "-" for stdin, or inline text. A
+                            value that looks like a path (no spaces, with / or a .dsl/.txt extension) must exist
 
 DESCRIPTION
   Validate document data against a document type's JSON Schema and DSL rules without saving anything. By default the
@@ -323,6 +326,10 @@ EXAMPLES
   Validate freshly extracted data from stdin
 
     $ docutray convert invoice.pdf -t invoice | jq .data | docutray types rules test invoice --data -
+
+  Evaluate "today" in the rules as March 31, 2024
+
+    $ docutray types rules test invoice --data extracted.json --reference-date 2024-03-31
 
 DOCUMENTATION
   Learn more: https://docs.docutray.com/cli/types/rules/test

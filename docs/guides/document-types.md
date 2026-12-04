@@ -331,11 +331,49 @@ docutray types rules test invoice --data extracted.json --rules rules.dsl
 
 # Data straight from a conversion
 docutray convert invoice.pdf -t invoice | jq .data | docutray types rules test invoice --data -
+
+# Fix the date that `today` stands for in the rules
+docutray types rules test invoice --data extracted.json --reference-date 2024-03-31
 ```
 
 Piped output is the API response: `valid`, `issues` (each with `field`, `code`,
-`message`, `severity` and `source`) and the `errors`/`warnings` summaries. Issue
-messages are written in Spanish by the API.
+`message`, `severity` and `source`), the `errors`/`warnings` summaries and
+`referenceDate`, the date that `today` stood for. Issue messages are written in
+Spanish by the API.
+
+### Rules that use `today`
+
+`today` stands for the date of the validation in any date operator, for example
+`field.invoice_date dateBeforeOrEqual today` or
+`field.invoice_date dateWithinDays(today, -1095, 0)`. It is always a UTC day:
+in time zones behind UTC it changes before local midnight. Which day depends on
+how the data is validated:
+
+- `convert` (sync or `--async`): the UTC day the conversion was requested.
+  Validating again later keeps that date.
+- Trays: the UTC day the file was uploaded.
+- Steps (`steps run`): the UTC day the step execution started, which can be the
+  day after the request if the step was queued across UTC midnight.
+- `types rules test`: the current UTC date, unless you fix it with
+  `--reference-date`:
+
+```bash
+# Evaluate the rules as on March 31, 2024
+docutray types rules test invoice --data extracted.json --reference-date 2024-03-31
+```
+
+Use it to reproduce the validation of a conversion from another day, or to get
+the same result every time in scripts and CI. It works with and without
+`--rules`. The value must be a calendar day written `YYYY-MM-DD`; the API
+rejects anything else (`31/03/2024`, `2024-02-30`) with
+`referenceDate must be a valid YYYY-MM-DD date`, and the command exits 2. The
+human output shows the date used on a `Today:` line, and piped output carries it
+as `referenceDate`.
+
+If the API does not apply the date you asked for (an API deployment that
+predates the parameter ignores it and sends no `referenceDate`), the command
+prints no result, explains it on stderr and exits 2: a result computed for
+another day would otherwise pass or fail a CI gate depending on when it runs.
 
 ### Saving the rules
 
