@@ -345,10 +345,17 @@ Spanish by the API.
 
 `today` stands for the date of the validation in any date operator, for example
 `field.invoice_date dateBeforeOrEqual today` or
-`field.invoice_date dateWithinDays(today, -1095, 0)`. It is a UTC day: in time
-zones behind UTC it changes before local midnight. In a conversion it is the day
-the conversion was requested; in `types rules test` it is the current UTC date,
-unless you fix it with `--reference-date`:
+`field.invoice_date dateWithinDays(today, -1095, 0)`. It is always a UTC day:
+in time zones behind UTC it changes before local midnight. Which day depends on
+how the data is validated:
+
+- `convert` (sync or `--async`): the UTC day the conversion was requested.
+  Validating again later keeps that date.
+- Trays: the UTC day the file was uploaded.
+- Steps (`steps run`): the UTC day the step execution started, which can be the
+  day after the request if the step was queued across UTC midnight.
+- `types rules test`: the current UTC date, unless you fix it with
+  `--reference-date`:
 
 ```bash
 # Evaluate the rules as on March 31, 2024
