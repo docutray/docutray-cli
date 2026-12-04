@@ -41,11 +41,8 @@ export default class TypesRulesTest extends BaseCommand {
         throw new Error('Only one of --data and --rules can read from stdin')
       }
 
+      // The API validates the format (400 "referenceDate must be a valid YYYY-MM-DD date").
       const referenceDate = flags['reference-date']
-      if (referenceDate !== undefined && !isReferenceDate(referenceDate)) {
-        throw new Error(`Invalid --reference-date: ${JSON.stringify(referenceDate)}. Expected a calendar day as YYYY-MM-DD, e.g. 2024-03-31.`)
-      }
-
       const data = readDataInput(flags.data)
       const dslRules = flags.rules === undefined ? undefined : readRulesInput(flags.rules)
       if (dslRules?.trim() === '') throw new Error('The rules are empty. Omit --rules to use the stored rules.')
@@ -59,10 +56,20 @@ export default class TypesRulesTest extends BaseCommand {
       const client = createClient()
       const id = await resolveDocumentTypeId(client, args.code)
       const result = await client.documentTypes.validate(id, data, params)
+      if (referenceDate !== undefined && result.referenceDate !== referenceDate) {
+        // A result computed for another day must not pass or fail a gate silently.
+        const reported = result.referenceDate === undefined ? 'no referenceDate' : `referenceDate ${result.referenceDate}`
+        throw new Error(
+          `--reference-date ${referenceDate} was not applied: the API reported ${reported}. ` +
+            'This API deployment may not support referenceDate; the result is not shown because it was computed for another date.',
+        )
+      }
+
       valid = isValidationValid(result)
 
       if (isInteractive()) {
-        const today = result.referenceDate === undefined ? undefined : {date: result.referenceDate, requested: referenceDate !== undefined}
+        const today =
+          result.referenceDate === undefined ? undefined : {date: result.referenceDate, requested: result.referenceDate === referenceDate}
         process.stdout.write(formatValidationOutcome({issues: issuesOf(result), today, valid}).join('\n') + '\n')
       } else {
         outputJson(result)
@@ -83,11 +90,4 @@ function issuesOf(result: ValidationResult): Array<{message: string; severity: '
     ...(result.errors?.messages ?? []).map((message) => ({message, severity: 'error' as const})),
     ...(result.warnings?.messages ?? []).map((message) => ({message, severity: 'warning' as const})),
   ]
-}
-
-// Same check as the API: YYYY-MM-DD that is a real calendar day (rejects 2024-02-30).
-function isReferenceDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const date = new Date(`${value}T00:00:00Z`)
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
 }

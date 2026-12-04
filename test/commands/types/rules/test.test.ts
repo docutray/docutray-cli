@@ -28,6 +28,8 @@ const invalidResult = {
   warnings: {count: 0, messages: []},
 }
 
+const validOn = (referenceDate: string) => ({errors: {count: 0, messages: []}, issues: [], referenceDate, valid: true, warnings: {count: 0, messages: []}})
+
 describe('types rules test', () => {
   let stdoutSpy: ReturnType<typeof vi.spyOn>
   let stderrSpy: ReturnType<typeof vi.spyOn>
@@ -177,7 +179,7 @@ describe('types rules test', () => {
 
   describe('--reference-date', () => {
     it('passes the date with the stored rules, without dslRules', async () => {
-      const client = rulesClient()
+      const client = rulesClient({validate: validOn('2024-03-31')})
       mockCreateClient.mockReturnValue(client as never)
 
       await TypesRulesTest.run(['invoice', '--data', '{"total":5}', '--reference-date', '2024-03-31'])
@@ -186,7 +188,7 @@ describe('types rules test', () => {
     })
 
     it('passes the date together with --rules', async () => {
-      const client = rulesClient()
+      const client = rulesClient({validate: validOn('2024-02-29')})
       mockCreateClient.mockReturnValue(client as never)
 
       await TypesRulesTest.run(['invoice', '--data', '{}', '--rules', 'field.total greaterThan 0', '--reference-date', '2024-02-29'])
@@ -216,29 +218,37 @@ describe('types rules test', () => {
       }
     })
 
-    it.each(['31/03/2024', '2024-3-31', '2024-02-30', '2023-02-29', '2024-13-01', ''])('rejects %j before calling the API', async (date) => {
-      const client = rulesClient()
-      mockCreateClient.mockReturnValue(client as never)
-
-      await expect(TypesRulesTest.run(['invoice', '--data', '{}', '--reference-date', date])).rejects.toThrow('EXIT')
-
-      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('Invalid --reference-date'))
-      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('YYYY-MM-DD'))
-      expect(mockCreateClient).not.toHaveBeenCalled()
-      expect(exitSpy).toHaveBeenCalledWith(2)
-    })
-
-    it('shows the API message and exits 2 when the API rejects the date', async () => {
+    it.each(['31/03/2024', '2024-02-30', ''])('leaves %j to the API and shows its 400 with exit 2', async (date) => {
       const client = rulesClient()
       const body = {error: 'referenceDate must be a valid YYYY-MM-DD date'}
       client.documentTypes.validate.mockRejectedValue(new BadRequestError(400, body, body.error, new Headers()))
       mockCreateClient.mockReturnValue(client as never)
 
-      await expect(TypesRulesTest.run(['invoice', '--data', '{}', '--reference-date', '2024-03-31'])).rejects.toThrow('EXIT')
+      await expect(TypesRulesTest.run(['invoice', '--data', '{}', '--reference-date', date])).rejects.toThrow('EXIT')
 
+      expect(client.documentTypes.validate).toHaveBeenCalledWith(TYPE_ID, {}, {referenceDate: date})
       const written = stderrSpy.mock.calls.map((c: any) => String(c[0])).find((line: string) => line.startsWith('{'))
       expect(JSON.parse(written)).toEqual({error: 'referenceDate must be a valid YYYY-MM-DD date', status: 400})
+      expect(stdout()).toBe('')
       expect(exitSpy).toHaveBeenCalledWith(2)
+    })
+
+    it.each([
+      ['without referenceDate (API that predates it)', invalidResult, 'the API reported no referenceDate'],
+      ['with another referenceDate', {...invalidResult, referenceDate: '2026-12-04'}, 'the API reported referenceDate 2026-12-04'],
+    ])('fails with exit 2 and no result when the response comes %s', async (_name, response, reported) => {
+      mockCreateClient.mockReturnValue(rulesClient({validate: response}) as never)
+
+      await expect(TypesRulesTest.run(['invoice', '--data', '{}', '--reference-date', '2024-03-31', '--json'])).rejects.toThrow('EXIT')
+
+      const written = stderrSpy.mock.calls.map((c: any) => String(c[0])).find((line: string) => line.startsWith('{'))
+      const err = JSON.parse(written).error as string
+      expect(err).toContain('--reference-date 2024-03-31 was not applied')
+      expect(err).toContain(reported)
+      expect(err).toContain('may not support referenceDate')
+      expect(stdout()).toBe('')
+      expect(exitSpy).toHaveBeenCalledWith(2)
+      expect(exitSpy).not.toHaveBeenCalledWith(1)
     })
 
     it('keeps referenceDate in the JSON output', async () => {
@@ -294,10 +304,20 @@ describe('types rules test', () => {
       expect(stdout()).toContain('Today:       2026-12-04 (current UTC date)\n')
     })
 
-    it('shows no Today line when the API does not send referenceDate', async () => {
-      mockCreateClient.mockReturnValue(rulesClient({validate: invalidResult}) as never)
+    it('fails in a TTY too when the API does not apply the requested date', async () => {
+      mockCreateClient.mockReturnValue(rulesClient({validate: validOn('2026-12-04')}) as never)
 
       await expect(TypesRulesTest.run(['invoice', '--data', '{}', '--reference-date', '2024-03-31'])).rejects.toThrow('EXIT')
+
+      expect(stdout()).toBe('')
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('--reference-date 2024-03-31 was not applied'))
+      expect(exitSpy).toHaveBeenCalledWith(2)
+    })
+
+    it('shows no Today line when the API does not send referenceDate (no --reference-date)', async () => {
+      mockCreateClient.mockReturnValue(rulesClient({validate: invalidResult}) as never)
+
+      await expect(TypesRulesTest.run(['invoice', '--data', '{}'])).rejects.toThrow('EXIT')
 
       expect(stdout()).not.toContain('Today:')
       expect(stdout()).toMatch(/^Validation:/)

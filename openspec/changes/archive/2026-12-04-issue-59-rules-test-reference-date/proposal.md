@@ -5,7 +5,7 @@ La API acepta `referenceDate` (`YYYY-MM-DD`) en la validación de datos de un do
 ## What Changes
 
 - Bump de `docutray` de `^0.3.0` a `^0.4.0`.
-- `types rules test`: flag `--reference-date YYYY-MM-DD`, que fija la fecha de `today` en las reglas, con y sin `--rules`. Se valida localmente con la misma regla que la API; un valor inválido sale con exit 2 sin llamar a la API.
+- `types rules test`: flag `--reference-date YYYY-MM-DD`, que fija la fecha de `today` en las reglas, con y sin `--rules`. El formato lo valida la API (400, que el CLI muestra con exit 2). Si la API no aplica la fecha pedida (no la devuelve o devuelve otra), el CLI no muestra el resultado y sale con exit 2.
 - Salida humana: una línea con la fecha que la API usó para `today`, cuando la respuesta la trae. La salida JSON sigue siendo la respuesta verbatim (que ahora incluye `referenceDate`).
 - Docs y CHANGELOG.
 

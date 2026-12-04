@@ -364,12 +364,16 @@ docutray types rules test invoice --data extracted.json --reference-date 2024-03
 
 Use it to reproduce the validation of a conversion from another day, or to get
 the same result every time in scripts and CI. It works with and without
-`--rules`. The value must be a calendar day written `YYYY-MM-DD`; anything else
-(`31/03/2024`, `2024-02-30`) fails with exit code 2 before calling the API. The
+`--rules`. The value must be a calendar day written `YYYY-MM-DD`; the API
+rejects anything else (`31/03/2024`, `2024-02-30`) with
+`referenceDate must be a valid YYYY-MM-DD date`, and the command exits 2. The
 human output shows the date used on a `Today:` line, and piped output carries it
-as `referenceDate`. An API deployment that predates the parameter ignores it,
-validates with the current date and sends no `referenceDate`, so no `Today:`
-line appears.
+as `referenceDate`.
+
+If the API does not apply the date you asked for (an API deployment that
+predates the parameter ignores it and sends no `referenceDate`), the command
+prints no result, explains it on stderr and exits 2: a result computed for
+another day would otherwise pass or fail a CI gate depending on when it runs.
 
 ### Saving the rules
 

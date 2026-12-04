@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `docutray types rules test --reference-date YYYY-MM-DD`: fixes the date that `today` stands for in the DSL rules, with and without `--rules`, to reproduce a validation from another day or get a stable result in scripts and CI ([#59]). Without it the API uses the current UTC date. A value that is not a calendar day in `YYYY-MM-DD` fails with exit code 2 before calling the API. The human output shows the date used on a `Today:` line (when the API sends it), and piped output carries the API's `referenceDate` ([docutray/docutray#1389](https://github.com/docutray/docutray/issues/1389)).
+- `docutray types rules test --reference-date YYYY-MM-DD`: fixes the date that `today` stands for in the DSL rules, with and without `--rules`, to reproduce a validation from another day or get a stable result in scripts and CI ([#59]). Without it the API uses the current UTC date. The API validates the format; its 400 is shown and the command exits 2. If the API does not apply the requested date (no `referenceDate` in the response, as on a deployment that predates it, or another date), the command prints no result and exits 2 with an error that says so. The human output shows the date used on a `Today:` line, and piped output carries the API's `referenceDate` ([docutray/docutray#1389](https://github.com/docutray/docutray/issues/1389)).
 
 ### Changed
 
