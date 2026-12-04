@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `docutray types rules test --reference-date YYYY-MM-DD`: fixes the date that `today` stands for in the DSL rules, with and without `--rules`, to reproduce a validation from another day or get a stable result in scripts and CI ([#59]). Without it the API uses the current UTC date. A value that is not a calendar day in `YYYY-MM-DD` fails with exit code 2 before calling the API. The human output shows the date used on a `Today:` line (when the API sends it), and piped output carries the API's `referenceDate` ([docutray/docutray#1389](https://github.com/docutray/docutray/issues/1389)).
+
+### Changed
+
+- Requires `docutray` (Node SDK) `^0.4.0`, which adds `referenceDate` to the validation.
+
 ## [0.7.1] - 2026-12-02
 
 ### Fixed
@@ -175,3 +183,4 @@ Refinements to the OAuth2 login flow introduced in 0.2.0 ([#27]):
 [#47]: https://github.com/docutray/docutray-cli/issues/47
 [#48]: https://github.com/docutray/docutray-cli/pull/48
 [#49]: https://github.com/docutray/docutray-cli/pull/49
+[#59]: https://github.com/docutray/docutray-cli/issues/59

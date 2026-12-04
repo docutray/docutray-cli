@@ -331,11 +331,38 @@ docutray types rules test invoice --data extracted.json --rules rules.dsl
 
 # Data straight from a conversion
 docutray convert invoice.pdf -t invoice | jq .data | docutray types rules test invoice --data -
+
+# Fix the date that `today` stands for in the rules
+docutray types rules test invoice --data extracted.json --reference-date 2024-03-31
 ```
 
 Piped output is the API response: `valid`, `issues` (each with `field`, `code`,
-`message`, `severity` and `source`) and the `errors`/`warnings` summaries. Issue
-messages are written in Spanish by the API.
+`message`, `severity` and `source`), the `errors`/`warnings` summaries and
+`referenceDate`, the date that `today` stood for. Issue messages are written in
+Spanish by the API.
+
+### Rules that use `today`
+
+`today` stands for the date of the validation in any date operator, for example
+`field.invoice_date dateBeforeOrEqual today` or
+`field.invoice_date dateWithinDays(today, -1095, 0)`. It is a UTC day: in time
+zones behind UTC it changes before local midnight. In a conversion it is the day
+the conversion was requested; in `types rules test` it is the current UTC date,
+unless you fix it with `--reference-date`:
+
+```bash
+# Evaluate the rules as on March 31, 2024
+docutray types rules test invoice --data extracted.json --reference-date 2024-03-31
+```
+
+Use it to reproduce the validation of a conversion from another day, or to get
+the same result every time in scripts and CI. It works with and without
+`--rules`. The value must be a calendar day written `YYYY-MM-DD`; anything else
+(`31/03/2024`, `2024-02-30`) fails with exit code 2 before calling the API. The
+human output shows the date used on a `Today:` line, and piped output carries it
+as `referenceDate`. An API deployment that predates the parameter ignores it,
+validates with the current date and sends no `referenceDate`, so no `Today:`
+line appears.
 
 ### Saving the rules
 
