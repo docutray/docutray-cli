@@ -211,6 +211,7 @@ describe('types rules test', () => {
         const parsed = new URL(url)
         expect(parsed.pathname).toBe(`/api/document-types/${TYPE_ID}/validate`)
         expect(parsed.searchParams.get('referenceDate')).toBe('2024-03-31')
+        expect(parsed.searchParams.get('dryRun')).toBe('false')
         expect(JSON.parse(init.body as string)).toEqual({total: 5})
         expect(JSON.parse(stdout()).referenceDate).toBe('2024-03-31')
       } finally {
@@ -258,6 +259,105 @@ describe('types rules test', () => {
       await expect(TypesRulesTest.run(['invoice', '--data', '{}', '--reference-date', '2024-03-31', '--json'])).rejects.toThrow('EXIT')
 
       expect(JSON.parse(stdout())).toEqual(result)
+    })
+  })
+
+  describe('dryRun query parameter (real SDK)', () => {
+    let fetchSpy: ReturnType<typeof vi.spyOn>
+
+    function respond(result: unknown) {
+      fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(JSON.stringify(result), {headers: {'content-type': 'application/json'}}),
+      )
+      mockCreateClient.mockReturnValue(new DocuTray({apiKey: 'test-key', baseURL: 'https://api.example.test', maxRetries: 0}) as never)
+    }
+
+    function sent(): {body: unknown; query: URLSearchParams} {
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+      const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit]
+      const parsed = new URL(url)
+      expect(parsed.pathname).toBe(`/api/document-types/${TYPE_ID}/validate`)
+      return {body: JSON.parse(init.body as string), query: parsed.searchParams}
+    }
+
+    afterEach(() => {
+      fetchSpy?.mockRestore()
+    })
+
+    it('sends dryRun=true and the {data, dslRules} envelope with --rules', async () => {
+      respond(validOn('2026-12-07'))
+
+      await TypesRulesTest.run([TYPE_ID, '--data', '{"total":5}', '--rules', 'field.total greaterThan 0'])
+
+      const {body, query} = sent()
+      expect(query.get('dryRun')).toBe('true')
+      expect(query.has('referenceDate')).toBe(false)
+      expect(body).toEqual({data: {total: 5}, dslRules: 'field.total greaterThan 0'})
+      expect(JSON.parse(stdout()).valid).toBe(true)
+      expect(exitSpy).not.toHaveBeenCalled()
+    })
+
+    it('sends dryRun=false and the data alone as the body without --rules', async () => {
+      respond(validOn('2026-12-07'))
+
+      await TypesRulesTest.run([TYPE_ID, '--data', '{"total":5}'])
+
+      const {body, query} = sent()
+      expect(query.get('dryRun')).toBe('false')
+      expect(body).toEqual({total: 5})
+    })
+
+    it('validates a document shaped like {data, dslRules} as a document without --rules', async () => {
+      respond(validOn('2026-12-07'))
+      const data = join(dir, 'envelope-shaped.json')
+      const document = {data: {total: 5}, dslRules: 'field.total greaterThan 1000'}
+      writeFileSync(data, JSON.stringify(document))
+
+      await TypesRulesTest.run([TYPE_ID, '--data', data])
+
+      const {body, query} = sent()
+      expect(query.get('dryRun')).toBe('false')
+      expect(body).toEqual(document)
+      expect(Object.keys(body as object).sort()).toEqual(['data', 'dslRules'])
+    })
+
+    it.each([
+      ['with --rules', ['--rules', 'field.total greaterThan 0'], 'true', {data: {total: 5}, dslRules: 'field.total greaterThan 0'}],
+      ['without --rules', [], 'false', {total: 5}],
+    ])('combines dryRun and referenceDate %s', async (_name, extra, dryRun, expectedBody) => {
+      respond(validOn('2024-03-31'))
+
+      await TypesRulesTest.run([TYPE_ID, '--data', '{"total":5}', ...extra, '--reference-date', '2024-03-31'])
+
+      const {body, query} = sent()
+      expect(query.get('dryRun')).toBe(dryRun)
+      expect(query.get('referenceDate')).toBe('2024-03-31')
+      expect(body).toEqual(expectedBody)
+      expect(JSON.parse(stdout()).referenceDate).toBe('2024-03-31')
+    })
+
+    it.each([
+      ['with --rules', ['--rules', 'field.total greaterThan 1000'], 'true'],
+      ['without --rules', [], 'false'],
+    ])('keeps exit 1 for invalid data %s', async (_name, extra, dryRun) => {
+      respond(invalidResult)
+
+      await expect(TypesRulesTest.run([TYPE_ID, '--data', '{"total":5}', ...extra])).rejects.toThrow('EXIT')
+
+      expect(sent().query.get('dryRun')).toBe(dryRun)
+      expect(JSON.parse(stdout())).toEqual(invalidResult)
+      expect(exitSpy).toHaveBeenCalledWith(1)
+    })
+
+    it('still fails with exit 2 when the API does not apply --reference-date', async () => {
+      respond(invalidResult)
+
+      await expect(TypesRulesTest.run([TYPE_ID, '--data', '{}', '--rules', 'field.total greaterThan 0', '--reference-date', '2024-03-31'])).rejects.toThrow('EXIT')
+
+      expect(sent().query.get('dryRun')).toBe('true')
+      expect(stdout()).toBe('')
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('--reference-date 2024-03-31 was not applied'))
+      expect(exitSpy).toHaveBeenCalledWith(2)
     })
   })
 

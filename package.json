@@ -68,7 +68,7 @@
   "dependencies": {
     "@oclif/core": "^4",
     "@oclif/plugin-autocomplete": "^3.2.45",
-    "docutray": "^0.4.0",
+    "docutray": "^0.5.0",
     "open": "^11.0.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "~5.4.296"

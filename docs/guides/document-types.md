@@ -313,8 +313,12 @@ docutray types rules get invoice --raw > rules.dsl  # save only the rules text
 ### Testing rules without saving them
 
 `types rules test` validates data against the JSON Schema and the rules. With
-`--rules` it uses the given rules instead of the stored ones (dry-run). Exit
-codes, so it can gate scripts and CI:
+`--rules` it uses the given rules instead of the stored ones (dry-run). The
+mode travels explicitly to the API (`dryRun=true` with `--rules`,
+`dryRun=false` without), so without `--rules` the `--data` is always validated
+as the document itself, even one whose only root keys are `data` and
+`dslRules`. API deployments that predate the `dryRun` parameter ignore it and
+read such a document as a dry-run. Exit codes, so it can gate scripts and CI:
 
 | Code | Meaning |
 |---|---|
