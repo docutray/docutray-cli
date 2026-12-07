@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-07
+
 ### Changed
 
 - Requires `docutray` (Node SDK) `^0.5.0`. `docutray types rules test` now always sends the validation mode as the `dryRun` query parameter: `dryRun=true` with the `{ data, dslRules }` envelope when `--rules` is given, `dryRun=false` with the data as the body otherwise, combined with `referenceDate` when `--reference-date` is given ([#62], [docutray/docutray#1438](https://github.com/docutray/docutray/issues/1438)). It no longer relies on the API detecting the mode from the body's shape, which is deprecated. Output and exit codes are unchanged.
@@ -166,6 +168,7 @@ Refinements to the OAuth2 login flow introduced in 0.2.0 ([#27]):
 
 - README heading hierarchy and an outdated `--table` flag reference.
 
+[0.9.0]: https://github.com/docutray/docutray-cli/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/docutray/docutray-cli/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/docutray/docutray-cli/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/docutray/docutray-cli/compare/v0.6.0...v0.7.0

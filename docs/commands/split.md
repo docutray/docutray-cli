@@ -66,7 +66,7 @@ DOCUMENTATION
   Learn more: https://docs.docutray.com/cli/split
 ```
 
-_See code: [src/commands/split.ts](https://github.com/docutray/docutray-cli/blob/v0.8.0/src/commands/split.ts)_
+_See code: [src/commands/split.ts](https://github.com/docutray/docutray-cli/blob/v0.9.0/src/commands/split.ts)_
 
 ## `docutray split status SPLIT-ID`
 
@@ -100,4 +100,4 @@ DOCUMENTATION
   Learn more: https://docs.docutray.com/cli/split/status
 ```
 
-_See code: [src/commands/split/status.ts](https://github.com/docutray/docutray-cli/blob/v0.8.0/src/commands/split/status.ts)_
+_See code: [src/commands/split/status.ts](https://github.com/docutray/docutray-cli/blob/v0.9.0/src/commands/split/status.ts)_
