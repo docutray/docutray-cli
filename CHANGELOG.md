@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Exit code of failed documents**: `convert --async`, `identify --async` and `steps run` exit with code 1 when the processing ends in `ERROR` ([#52]). Before, they exited with 0. The full result is still written to stdout, and the error now goes to stderr. Scripts that use `set -e`, `&&` or `if` and relied on the 0 will now stop or take the other branch.
+- `types create` and `types update` write a single JSON document to stdout when piped: the whole document type, with its `codeType` and `id`. Before, a second document with only those two fields followed it, which broke `JSON.parse` and made `jq -r .codeType` print the code twice.
+- `steps run` includes the `executionId` in its status updates on stderr, and writes one as soon as the execution starts. If the polling times out, the error names the ID and `docutray steps status`.
+
+### Fixed
+
+- In a terminal, `types list` shows the total number of types and pages. It always showed one page, with the number of rows on screen.
+
+### Documentation
+
+- Guides and README: the result of a conversion is in `data` (not `extractedData`), the states are `ENQUEUED`, `PROCESSING`, `SUCCESS` and `ERROR`, and there is no `--table` flag. New explanations of the exit codes, timeouts, retries and billing, the prefix that organizations have in their document type codes, and drafts, which cannot be used to convert.
+- The backup scripts for document types export every page and overwrite the previous backup.
+- Example codes use underscores (`electronic_invoice`): the API does not accept hyphens in a code.
+- Every example of the README and the guides now runs in the tests, against a simulated API.
+- `npm run docs:generate` works on Linux.
+
 ## [0.9.0] - 2026-12-07
 
 ### Changed
@@ -49,6 +67,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `engines.node` is `>=20.16`, the minimum of `pdfjs-dist` 5.4.
+
+## [0.6.0] - 2026-10-29
+
+### Added
+
+- `docutray convert status <conversion-id>`: status, data and validation of an asynchronous conversion.
+- `docutray types rules get|set|test`: read, save and test the DSL rules of a document type. `test` exits with 0 for valid data, 1 for invalid data and 2 for any other error.
+- `convert` shows the validation of the extracted data in a terminal, and errors in DSL rules show their line and column.
+
+### Changed
+
+- `identify` without `--types` considers every document type of the organization. Public types are only considered when `--types` names them.
+- Requires `docutray` (Node SDK) `^0.2.0`.
+
+### Deprecated
+
+- `--webhook-url` on `convert` and `steps run`: it never had any effect. It is hidden and prints a warning.
+
+### Fixed
+
+- `steps status` shows the message of a failed execution in a terminal.
+- Document types are found by code whatever page of the list they are on.
 
 ## [0.5.1] - 2026-10-15
 
@@ -172,6 +212,7 @@ Refinements to the OAuth2 login flow introduced in 0.2.0 ([#27]):
 [0.8.0]: https://github.com/docutray/docutray-cli/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/docutray/docutray-cli/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/docutray/docutray-cli/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/docutray/docutray-cli/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/docutray/docutray-cli/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/docutray/docutray-cli/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/docutray/docutray-cli/compare/v0.4.0...v0.4.1
@@ -201,5 +242,6 @@ Refinements to the OAuth2 login flow introduced in 0.2.0 ([#27]):
 [#47]: https://github.com/docutray/docutray-cli/issues/47
 [#48]: https://github.com/docutray/docutray-cli/pull/48
 [#49]: https://github.com/docutray/docutray-cli/pull/49
+[#52]: https://github.com/docutray/docutray-cli/issues/52
 [#59]: https://github.com/docutray/docutray-cli/issues/59
 [#62]: https://github.com/docutray/docutray-cli/issues/62

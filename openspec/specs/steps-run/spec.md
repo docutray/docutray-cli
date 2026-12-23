@@ -17,11 +17,19 @@ The CLI SHALL provide a `docutray steps run <step-id> <source>` command that exe
 
 #### Scenario: Run step with webhook URL
 - **WHEN** user runs `docutray steps run my-step doc.pdf --webhook-url https://hook.example.com`
-- **THEN** the CLI SHALL pass `webhookUrl` to the SDK
+- **THEN** the CLI SHALL ignore the deprecated flag and write a warning to stderr
 
 #### Scenario: Status updates during polling
 - **WHEN** the step is processing and the SDK emits status updates
-- **THEN** the CLI SHALL write each status update as JSON to stderr
+- **THEN** the CLI SHALL write each status update as JSON to stderr, with the `executionId`
+
+#### Scenario: The execution ends in ERROR
+- **WHEN** polling ends with status `ERROR`
+- **THEN** the CLI SHALL output the full `StepExecutionStatus` as JSON to stdout, the error to stderr, and exit with code 1
+
+#### Scenario: Polling times out
+- **WHEN** the execution does not finish within the polling limit
+- **THEN** the CLI SHALL exit with code 1 and the error SHALL name the execution ID and `docutray steps status`
 
 #### Scenario: Step execution fails
 - **WHEN** the SDK throws an error (auth failure, invalid step ID, etc.)

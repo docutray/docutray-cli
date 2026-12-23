@@ -14,10 +14,10 @@ export default class TypesExport extends BaseCommand {
   static description = `Export a document type definition to JSON format. By default, writes to stdout for piping or redirection. Use --output to write directly to a file. Useful for backing up type definitions, version-controlling them in Git, or migrating types between environments.`
 
   static examples = [
-    {command: '<%= config.bin %> types export electronic-invoice', description: 'Export a document type to stdout'},
-    {command: '<%= config.bin %> types export electronic-invoice -o invoice-type.json', description: 'Export directly to a file'},
-    {command: '<%= config.bin %> types export electronic-invoice > backup.json', description: 'Export using shell redirection'},
-    {command: '<%= config.bin %> types export electronic-invoice | jq .', description: 'Export and pretty-print with jq'},
+    {command: '<%= config.bin %> types export electronic_invoice', description: 'Export a document type to stdout'},
+    {command: '<%= config.bin %> types export electronic_invoice -o invoice-type.json', description: 'Export directly to a file'},
+    {command: '<%= config.bin %> types export electronic_invoice > backup.json', description: 'Export using shell redirection'},
+    {command: '<%= config.bin %> types export electronic_invoice | jq .', description: 'Export and pretty-print with jq'},
   ]
 
   static flags = {

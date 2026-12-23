@@ -5,7 +5,7 @@ import {basename} from 'node:path'
 
 import {BaseCommand} from '../base-command.js'
 import {createClient} from '../client.js'
-import {isStderrInteractive, outputError, outputJson, outputList, setForceJson} from '../output.js'
+import {isStderrInteractive, outputError, outputJobError, outputJson, outputList, setForceJson} from '../output.js'
 import {listOrganizationDocumentTypeCodes} from '../resolve-type.js'
 import {validateSource} from '../validators.js'
 
@@ -79,6 +79,10 @@ export default class Identify extends BaseCommand {
         outputList(result, rows, ['code', 'name', 'confidence'])
       } else {
         outputJson(result)
+      }
+
+      if ('status' in result && result.status === 'ERROR') {
+        outputJobError(`Identification ${result.id}`, result.error)
       }
     } catch (error) {
       outputError(error)

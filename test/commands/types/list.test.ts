@@ -69,4 +69,17 @@ describe('types list', () => {
     expect(parsed.pagination).toEqual({limit: 20, page: 1, total: 1})
     expect(parsed).not.toHaveProperty('pageOptions')
   })
+
+  it('shows the total of every page in a terminal', async () => {
+    mockClient({...pageWithLeakedApiKey(), pagination: {limit: 20, page: 1, total: 45}})
+    const original = process.stdout.isTTY
+    Object.defineProperty(process.stdout, 'isTTY', {value: true, writable: true})
+    try {
+      await TypesList.run([])
+    } finally {
+      Object.defineProperty(process.stdout, 'isTTY', {value: original, writable: true})
+    }
+
+    expect(stdoutSpy.mock.calls.map(([msg]) => String(msg)).join('')).toContain('Page 1 of 3 (45 results)')
+  })
 })

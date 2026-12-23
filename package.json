@@ -39,7 +39,7 @@
     "test:watch": "vitest",
     "postpack": "rm -f oclif.manifest.json",
     "prepack": "oclif manifest && oclif readme",
-    "docs:generate": "oclif readme --multi --output-dir docs/commands && sed -i '' 's/^# Command Topics/## Command Topics/' README.md"
+    "docs:generate": "oclif readme --multi --output-dir docs/commands && sed -i.bak 's/^# Command Topics/## Command Topics/' README.md && rm README.md.bak"
   },
   "oclif": {
     "bin": "docutray",

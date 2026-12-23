@@ -3,7 +3,7 @@ import type {ConversionMode} from 'docutray'
 
 import {BaseCommand} from '../../base-command.js'
 import {createClient} from '../../client.js'
-import {outputError, outputKeyValue, outputSuccess, setForceJson} from '../../output.js'
+import {isInteractive, outputError, outputKeyValue, outputSuccess, setForceJson} from '../../output.js'
 import {parseConversionSpec, parseSchemaPayload} from '../../parse-schema.js'
 
 export default class TypesCreate extends BaseCommand {
@@ -65,7 +65,8 @@ export default class TypesCreate extends BaseCommand {
         {key: 'Mode', value: result.conversionMode || 'json'},
       ])
 
-      outputSuccess({codeType: result.codeType, id: result.id}, `Created document type "${result.codeType}"`)
+      // Piped, the document type above is the only output: a second JSON would break its parsing.
+      if (isInteractive()) outputSuccess(result, `Created document type "${result.codeType}"`)
     } catch (error) {
       outputError(error)
       this.exit(1)

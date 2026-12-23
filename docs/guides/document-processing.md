@@ -10,36 +10,46 @@ The `convert` command extracts structured data from a document using a specified
 
 ```bash
 # Convert a local file
-docutray convert invoice.pdf --type electronic-invoice
+docutray convert invoice.pdf --type electronic_invoice
 
 # Convert from a URL
-docutray convert https://example.com/doc.pdf --type electronic-invoice
+docutray convert https://example.com/doc.pdf --type electronic_invoice
 ```
 
 ### Synchronous vs asynchronous processing
 
-By default, `convert` processes synchronously — the command blocks until the result is ready:
+By default, `convert` is synchronous: one request stays open until the result is ready, up to 5 minutes.
 
 ```bash
-docutray convert invoice.pdf --type electronic-invoice
+docutray convert invoice.pdf --type electronic_invoice
 # Waits and returns the extracted data as JSON
 ```
 
-For long-running documents, use `--async` to enable polling with status updates:
+For documents of many pages, use `--async`. The command starts the conversion and asks for its status until it finishes:
 
 ```bash
-docutray convert large-document.pdf --type electronic-invoice --async
+docutray convert large-document.pdf --type electronic_invoice --async
 # Status updates are emitted to stderr as JSON:
-# {"status":"processing"}
-# {"status":"processing"}
+# {"conversionId":"conv_abc123","status":"ENQUEUED"}
+# {"conversionId":"conv_abc123","status":"PROCESSING"}
 # Final result is written to stdout
 ```
 
-If polling times out, the conversion keeps running on the server. Check it later with its conversion ID:
+The status is `ENQUEUED`, `PROCESSING`, `SUCCESS` or `ERROR`. If it ends in `ERROR`, the full result is still written to stdout, the error goes to stderr and the exit code is `1`.
+
+Document types that use the `multi_prompt` conversion mode are usually only available with `--async`: the synchronous `convert` can answer with a `400` error that says so.
+
+### Timeouts
+
+`--timeout` is how long `--async` waits, in seconds (300 by default). It has no effect without `--async`.
+
+**A timeout does not cancel the conversion and does not avoid its cost.** Do not run `convert` again: it starts, and bills, a second conversion. Read the first one with its ID, which is in the error message and in the status updates:
 
 ```bash
 docutray convert status conv_abc123
 ```
+
+A synchronous `convert` has no ID to resume with. See [Timeouts, retries and billing](ai-agent-usage.md#timeouts-retries-and-billing) for the limits of every command and what is retried.
 
 ### Webhooks
 
@@ -52,7 +62,7 @@ Instead of polling, you can receive a notification when processing completes. We
 Attach custom metadata to a conversion for tracking purposes:
 
 ```bash
-docutray convert invoice.pdf --type electronic-invoice --metadata '{"orderId":"ORD-123","source":"email"}'
+docutray convert invoice.pdf --type electronic_invoice --metadata '{"orderId":"ORD-123","source":"email"}'
 ```
 
 Metadata is stored with the conversion result and included in webhook payloads.
@@ -114,7 +124,7 @@ Output:
 ```json
 {
   "document_type": {
-    "code": "electronic-invoice",
+    "code": "electronic_invoice",
     "name": "Electronic Invoice",
     "confidence": 0.95
   },
@@ -138,18 +148,18 @@ docutray identify document.pdf --types invoice,receipt,contract
 
 ### Table output
 
-For human-readable output:
-
-```bash
-docutray identify document.pdf --table
-```
+In a terminal, `identify` prints a table. Add `--json` to get JSON there too:
 
 ```
-code                name                confidence
-------------------  ------------------  ----------
-electronic-invoice  Electronic Invoice  0.95
+CODE                NAME                CONFIDENCE
+──────────────────  ──────────────────  ──────────
+electronic_invoice  Electronic Invoice  0.95
 receipt             Receipt             0.12
 ```
+
+### Asynchronous identification
+
+`identify --async` polls for up to 5 minutes. That limit cannot be changed, and the CLI has no command to read the identification later.
 
 ## Processing steps
 
@@ -165,6 +175,10 @@ docutray steps run extract-fields invoice.pdf
 docutray steps run extract-fields https://example.com/doc.pdf
 ```
 
+The command waits up to 5 minutes, and that limit cannot be changed. It writes the status updates to stderr. If the execution ends in `ERROR`, the full result is still written to stdout, the error goes to stderr and the exit code is `1`.
+
+After a timeout the step keeps running: read it with `docutray steps status` and the ID in the error message. For steps that take longer, start them with `--no-wait`.
+
 ### Async step execution
 
 Start a step and return immediately:
@@ -178,7 +192,9 @@ Output:
 ```json
 {
   "id": "exec_abc123",
-  "status": "pending"
+  "status": "ENQUEUED",
+  "step_id": "extract-fields",
+  "step_name": "Extract fields"
 }
 ```
 
@@ -188,13 +204,15 @@ Then check the status later:
 docutray steps status exec_abc123
 ```
 
+`steps status` exits with `0` whenever it can read the execution, even if it failed: check its `status` field (`ENQUEUED`, `PROCESSING`, `SUCCESS` or `ERROR`). The [AI agent guide](ai-agent-usage.md#async-processing-with-status-polling) has a polling loop.
+
 ## Common workflows
 
 ### Identify then convert
 
 ```bash
 # Identify the document type, then convert using the detected type
-TYPE=$(docutray identify document.pdf | jq -r '.document_type.code')
+TYPE=$(docutray identify document.pdf | jq -re '.document_type.code') || exit 1
 docutray convert document.pdf --type "$TYPE"
 ```
 
@@ -202,17 +220,18 @@ docutray convert document.pdf --type "$TYPE"
 
 ```bash
 # Process all PDFs in a directory
+mkdir -p results
 for file in documents/*.pdf; do
   echo "Processing: $file" >&2
-  docutray convert "$file" --type electronic-invoice > "results/$(basename "$file" .pdf).json"
+  docutray convert "$file" --type electronic_invoice --async > "results/$(basename "$file" .pdf).json"
 done
 ```
 
 ### Error handling in scripts
 
 ```bash
-if result=$(docutray convert invoice.pdf --type electronic-invoice 2>/dev/null); then
-  echo "$result" | jq '.extractedData'
+if result=$(docutray convert invoice.pdf --type electronic_invoice 2>/dev/null); then
+  echo "$result" | jq '.data'
 else
   echo "Conversion failed" >&2
   exit 1
@@ -221,7 +240,7 @@ fi
 
 ## Output format
 
-All commands output JSON to stdout by default. Errors are written to stderr as JSON with an `error` field:
+When stdout is piped, every command writes one JSON document to it. In a terminal the output is human-friendly; add `--json` to force JSON. Errors are written to stderr as JSON with an `error` field:
 
 ```json
 {
@@ -232,4 +251,7 @@ All commands output JSON to stdout by default. Errors are written to stderr as J
 
 Exit codes:
 - `0` — success
-- `1` — error (details on stderr)
+- `1` — the command failed, or the conversion, identification or step ended in `ERROR` (details on stderr)
+- `2` — unknown flag or invalid flag value (plain text on stderr)
+
+`types rules test` has [its own codes](document-types.md#testing-rules-without-saving-them).

@@ -220,6 +220,25 @@ describe('convert --async', () => {
     }
   })
 
+  it('exits with 1 when the conversion ends in ERROR, and keeps the result on stdout', async () => {
+    const client = mockClient()
+    const result = {conversion_id: 'conv_abc123', status: 'ERROR', data: null, error: 'Unreadable document'}
+    client.mockWait.mockResolvedValue(result)
+
+    try {
+      await Convert.run(['file.pdf', '-t', 'inv', '--async', '--json'])
+
+      expect(process.exitCode).toBe(1)
+    } finally {
+      process.exitCode = undefined
+    }
+
+    expect(JSON.parse(stdoutSpy.mock.calls.map((c: any) => c[0]).join(''))).toEqual(result)
+    expect(JSON.parse(stderrSpy.mock.calls.at(-1)![0] as string)).toEqual({
+      error: 'Conversion conv_abc123 failed: Unreadable document',
+    })
+  })
+
   it('includes conversion_id in JSON status output', async () => {
     const client = mockClient()
     client.mockWait.mockImplementation(async (opts: any) => {

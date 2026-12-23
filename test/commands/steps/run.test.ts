@@ -135,10 +135,45 @@ describe('steps run', () => {
 
     await StepsRun.run(['my-step', 'doc.pdf'])
 
-    expect(stderrSpy).toHaveBeenCalledWith('{"status":"PROCESSING"}\n')
+    expect(stderrSpy).toHaveBeenCalledWith('{"executionId":"exec-1","status":"ENQUEUED"}\n')
+    expect(stderrSpy).toHaveBeenCalledWith('{"executionId":"exec-1","status":"PROCESSING"}\n')
     expect(stdoutSpy).toHaveBeenCalledWith(
       expect.stringContaining('"status": "SUCCESS"'),
     )
+  })
+
+  it('exits with 1 when the execution ends in ERROR, and keeps the result on stdout', async () => {
+    const result = {execution_id: 'exec-1', status: 'ERROR', error: {message: 'Unreadable document', phase: 'parse'}}
+    mockClient(result)
+
+    try {
+      await StepsRun.run(['my-step', 'doc.pdf'])
+
+      expect(process.exitCode).toBe(1)
+    } finally {
+      process.exitCode = undefined
+    }
+
+    expect(JSON.parse(stdoutSpy.mock.calls.map((c: any) => c[0]).join(''))).toEqual(result)
+    expect(JSON.parse(stderrSpy.mock.calls.at(-1)![0] as string)).toEqual({
+      error: 'Execution exec-1 failed: Unreadable document',
+    })
+  })
+
+  it('names the execution when the polling times out', async () => {
+    const {mockWait} = mockClient()
+    mockWait.mockRejectedValue(new Error('Polling timed out after 300000ms'))
+    const exitSpy = vi.spyOn(StepsRun.prototype, 'exit').mockImplementation(() => {
+      throw new Error('EXIT')
+    })
+
+    await expect(StepsRun.run(['my-step', 'doc.pdf'])).rejects.toThrow('EXIT')
+
+    expect(exitSpy).toHaveBeenCalledWith(1)
+    expect(JSON.parse(stderrSpy.mock.calls.at(-1)![0] as string).error).toBe(
+      'Polling timed out after 300000ms (executionId: exec-1). Check it later with "docutray steps status exec-1".',
+    )
+    exitSpy.mockRestore()
   })
 
   it('outputs error to stderr on failure', async () => {

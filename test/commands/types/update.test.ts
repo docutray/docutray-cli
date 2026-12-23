@@ -193,6 +193,28 @@ describe('types update', () => {
     })
   })
 
+  it('writes a single JSON document when piped', async () => {
+    mockClient()
+    await TypesUpdate.run(['invoice', '--name', 'Updated Invoice'])
+
+    expect(JSON.parse(stdoutSpy.mock.calls.map((c: any) => c[0]).join(''))).toEqual(mockResult)
+  })
+
+  it('confirms the change in a terminal', async () => {
+    mockClient()
+    const original = process.stdout.isTTY
+    Object.defineProperty(process.stdout, 'isTTY', {value: true, writable: true})
+    try {
+      await TypesUpdate.run(['invoice', '--name', 'Updated Invoice'])
+    } finally {
+      Object.defineProperty(process.stdout, 'isTTY', {value: original, writable: true})
+    }
+
+    const output = stdoutSpy.mock.calls.map((c: any) => c[0]).join('')
+    expect(output).toContain('Code:  invoice')
+    expect(output).toContain('Updated document type "invoice"')
+  })
+
   it('handles API errors', async () => {
     const client = mockClient()
     client.documentTypes.update.mockRejectedValue(new Error('Document type not found'))

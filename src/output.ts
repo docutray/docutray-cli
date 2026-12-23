@@ -78,6 +78,18 @@ export function outputError(error: unknown): void {
   }
 }
 
+/**
+ * Reports a job that ended with status ERROR: the error on stderr and exit
+ * code 1. The SDK's wait() resolves in that case, so the caller has already
+ * written the full result to stdout.
+ */
+export function outputJobError(job: string, error: null | string | undefined | {message?: string}): void {
+  const message = typeof error === 'string' ? error : error?.message
+  outputError(new Error(`${job} failed: ${message || 'unknown error'}`))
+  // Not exit(): it can cut a large JSON on a pipe before it is flushed.
+  process.exitCode = 1
+}
+
 export function outputWarning(message: string): void {
   if (isStderrInteractive()) {
     process.stderr.write(`\u26a0 Warning: ${message}\n`)

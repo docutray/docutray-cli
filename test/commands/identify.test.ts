@@ -127,4 +127,21 @@ describe('identify validation', () => {
       expect.objectContaining({documentTypeCodeOptions: ['invoice', 'contract']}),
     )
   })
+
+  it('exits with 1 when an async identification ends in ERROR, and keeps the result on stdout', async () => {
+    const client = mockClient()
+    const result = {id: 'iden_1', status: 'ERROR', error: null}
+    client.identify.runAsync.mockResolvedValue({id: 'iden_1', status: 'ENQUEUED', wait: vi.fn().mockResolvedValue(result)})
+
+    try {
+      await Identify.run(['doc.pdf', '--types', 'invoice', '--async'])
+
+      expect(process.exitCode).toBe(1)
+    } finally {
+      process.exitCode = undefined
+    }
+
+    expect(JSON.parse(stdoutSpy.mock.calls.map((c: any) => c[0]).join(''))).toEqual(result)
+    expect(JSON.parse(stderrSpy.mock.calls.at(-1)![0] as string)).toEqual({error: 'Identification iden_1 failed: unknown error'})
+  })
 })

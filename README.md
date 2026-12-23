@@ -7,7 +7,7 @@
 
 Official [DocuTray](https://docutray.com) CLI — AI-powered document processing from the command line.
 
-Designed for **AI agents** (Claude Code, Copilot, Codex) and **automation pipelines**. All output is JSON by default, with clear exit codes and no interactive prompts (except `login`).
+Designed for **AI agents** (Claude Code, Copilot, Codex) and **automation pipelines**. JSON output when piped, clear exit codes and no interactive prompts (except `login` without arguments).
 
 ## Installation
 
@@ -24,16 +24,18 @@ npx @docutray/cli <command>
 ## Quickstart
 
 ```bash
-# Authenticate with your API key
-docutray login
+# Authenticate in the browser and choose your organization
+docutray login --oauth
 
 # List available document types
 docutray types list
 
 # Convert a document to structured data
-docutray convert invoice.pdf --type electronic-invoice
-```
+docutray convert invoice.pdf --type electronic_invoice
 
+# For documents of many pages, start the conversion and poll for the result
+docutray convert invoice.pdf --type electronic_invoice --async
+```
 
 ## Commands
 
@@ -41,7 +43,7 @@ docutray convert invoice.pdf --type electronic-invoice
 ## Command Topics
 
 * [`docutray autocomplete`](docs/commands/autocomplete.md) - Display autocomplete installation instructions.
-* [`docutray convert`](docs/commands/convert.md) - Convert a document to structured data using a specified document type schema. Accepts a local file path or a public URL as the source. By default, processing is synchronous — the command waits and returns the extracted data. Use --async for long-running documents to poll for completion with status updates on stderr.
+* [`docutray convert`](docs/commands/convert.md) - Convert a document to structured data using a specified document type schema. Accepts a local file path or a public URL as the source. By default, processing is synchronous — the command waits and returns the extracted data. Use --async for long documents: it polls for completion with status updates on stderr. If the conversion fails, the command writes its full status to stdout, the error to stderr and exits with code 1.
 * [`docutray identify`](docs/commands/identify.md) - Identify the type of a document by analyzing its content. Returns the best-matching document type along with alternative matches ranked by confidence score. By default all document types of your organization are considered (public platform types are not); use --types to restrict identification to a specific set of document types or to include public types. With a platform (admin) API key, always pass --types. Accepts a local file path or a public URL.
 * [`docutray login`](docs/commands/login.md) - Configure your DocuTray API key for authentication. When called without arguments, prompts to choose between pasting an existing API key or authenticating via OAuth2 in the browser. For non-interactive shells (CI, AI coding agents), use --oauth to drive the OAuth flow end-to-end without a TTY: the CLI prints the authorization URL on stderr, opens your browser, waits for the callback, and writes the resulting API key to ~/.config/docutray/config.json.
 * [`docutray logout`](docs/commands/logout.md) - Clear stored credentials by removing the local configuration file. This does not invalidate the API key itself — it only removes it from this machine. Has no effect if you are authenticating via the DOCUTRAY_API_KEY environment variable.
@@ -63,15 +65,16 @@ to CSV/Excel columns used by tray export. It comes in two shapes: single-table
 docutray types create --name "Invoice" --code invoice --description "..." \
   --schema schema.json --conversion-spec spec.json
 
-# Replace the spec on an existing type
-docutray types update invoice --conversion-spec spec.json
+# Replace the spec on an existing type. The API adds your organization's prefix
+# to the code on creation: "invoice" is stored as, for example, "acme_invoice"
+docutray types update acme_invoice --conversion-spec spec.json
 
 # Remove the spec
-docutray types update invoice --no-conversion-spec
+docutray types update acme_invoice --no-conversion-spec
 
 # Inspect it
-docutray types get invoice            # → "Export spec: 2 sheets, 14 columns"
-docutray types export invoice | jq .conversionSpec
+docutray types get acme_invoice            # → "Export spec: 2 sheets, 14 columns"
+docutray types export acme_invoice | jq .conversionSpec
 ```
 
 `--conversion-spec` also accepts a full `types export` payload and pulls the
@@ -89,7 +92,7 @@ touches the fields you name, so use `--conversion-spec` to change it.
 
 > Requires a DocuTray API deployment that supports `conversionSpec` on document
 > types. Against an older deployment the field is accepted and silently ignored —
-> run `docutray types get <code>` to confirm the spec was stored.
+> run `docutray types export <code>` to confirm the spec was stored.
 
 ## Authentication
 
@@ -105,7 +108,7 @@ The CLI resolves the API key in this order:
 export DOCUTRAY_API_KEY=<your-api-key>
 
 # All commands will use it automatically
-docutray convert invoice.pdf --type electronic-invoice
+docutray convert invoice.pdf --type electronic_invoice
 ```
 
 ### AI coding agents (Claude Code, Cursor, Codex)
@@ -137,24 +140,31 @@ docutray login --base-url https://staging.docutray.com
 
 ## Output format
 
-- **JSON by default** — optimized for programmatic consumption by AI agents and scripts
+- **JSON when stdout is piped** — one JSON document, for AI agents and scripts
 - **Human-friendly output in TTY** — tables, key-value pairs, and icons when running interactively
-- **`--json` flag** — force JSON output explicitly (automatic when stdout is piped)
+- **`--json` flag** — force JSON output in a terminal
 - **Exit code `0`** — success
-- **Exit code `1`** — error, with JSON error details on stderr
+- **Exit code `1`** — the command failed, or the document ended in `ERROR`, with JSON error details on stderr
+- **Exit code `2`** — unknown flag or invalid flag value, with a plain text message on stderr
+
+`types rules test` has [its own codes](docs/guides/document-types.md#testing-rules-without-saving-them).
+
+### Timeouts and billing
+
+A timeout does not cancel the work and does not avoid its cost: the server may still be processing the document. Do not send it again; resume with the ID in the error message (`docutray convert status <conversion-id>`). Use `--async` for documents of many pages. The [AI agent guide](docs/guides/ai-agent-usage.md#timeouts-retries-and-billing) has the limits of every command and what is retried.
 
 ### Piping and composition
 
 ```bash
 # Extract specific fields with jq
-docutray types list | jq '.data[].codeType'
+docutray types list --limit 100 | jq '.data[].codeType'
 
 # Chain commands
 docutray identify document.pdf | jq -r '.document_type.code' | xargs -I{} docutray convert document.pdf -t {}
 
 # Use in shell scripts
 if docutray status | jq -e '.authenticated' > /dev/null 2>&1; then
-  echo "Authenticated"
+  echo "An API key is configured"
 fi
 ```
 
