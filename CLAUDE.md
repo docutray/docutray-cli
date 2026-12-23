@@ -31,7 +31,7 @@ docutray status         # Test a command
 ## Architecture
 
 - **TypeScript 5** + **oclif 4** framework, targeting ES2022 / Node.js >= 20.16
-- **Node SDK `docutray`** as the API layer — commands never call the API directly. The exceptions are the OAuth login (`src/oauth.ts`) and the download of a file by URL in `split --extract`
+- **Node SDK `docutray`** as the API layer — commands never call the API directly. The exceptions are the OAuth login (`src/oauth.ts`) and the download of a file by URL in `split` with `--extract` or `--output-dir`
 - **vitest 3** for testing
 
 ### How commands work
