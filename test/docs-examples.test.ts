@@ -189,12 +189,26 @@ describe('documentation examples', () => {
     it('the polling loop stops', async () => {
       const {code, stderr} = await run(example('docs/guides/ai-agent-usage.md', 'steps status "$exec_id"'), {outcome: 'ERROR'})
       expect(code).toBe(1)
-      expect(stderr).toBe('Unreadable document\n')
+      expect(stderr).toBe('Execution: exec_abc123\nUnreadable document\n')
     }, TIMEOUT)
 
-    it('the batch lists the failed files', async () => {
-      const {stderr} = await run(example('docs/guides/ai-agent-usage.md', 'errors+='), {outcome: 'ERROR'})
+    it('the batch lists the failed files and keeps their conversion IDs', async () => {
+      const cwd = workspace()
+      const {stderr} = await run(example('docs/guides/ai-agent-usage.md', 'errors+='), {cwd, outcome: 'ERROR'})
       expect(stderr).toBe('Failed files: documents/a.pdf documents/b.pdf\n')
+      for (const name of ['a', 'b']) expect(readFileSync(join(cwd, `results/${name}.log`), 'utf8')).toContain('conv_abc123')
+    }, TIMEOUT)
+
+    it.each([
+      ['docs/guides/document-processing.md', 'documents', 0],
+      ['docs/guides/ai-agent-usage.md', 'uploads', 1],
+    ])('the batch of %s that reads %s goes on after a failed file', async (file, folder, expected) => {
+      const cwd = workspace()
+      writeFileSync(join(cwd, folder, 'b.pdf'), pdf)
+      const {code, stderr} = await run(example(file, `in ${folder}/*.pdf`), {cwd, outcome: 'ERROR'})
+      expect(code).toBe(expected)
+      expect(stderr.match(/^Failed: .*$/gm)).toEqual([`Failed: ${folder}/a.pdf`, `Failed: ${folder}/b.pdf`])
+      expect(stderr).toContain('conv_abc123')
     }, TIMEOUT)
 
     it('an unknown flag exits with 2 and plain text', async () => {

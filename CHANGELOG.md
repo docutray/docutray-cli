@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-23
+
 ### Changed
 
+- Requires `docutray` (Node SDK) `^0.6.0`, which changes what is sent again and how long the CLI waits:
+  - `convert`, `identify`, `split` and `steps run` send a document again by themselves only if the server did not start working on it: it could not connect, or the API answered `429` or `503`. After a timeout, a lost connection or a `500`, `502` or `504` they now fail at once. Before, they sent the document up to 2 more times, and each one could be billed. Scripts can see failures that a retry used to hide: check for the result before you send the document again.
+  - `convert` and `identify` without `--async` wait up to 5 minutes instead of 60 seconds.
 - **Exit code of failed documents**: `convert --async`, `identify --async` and `steps run` exit with code 1 when the processing ends in `ERROR` ([#52]). Before, they exited with 0. The full result is still written to stdout, and the error now goes to stderr. Scripts that use `set -e`, `&&` or `if` and relied on the 0 will now stop or take the other branch.
 - `types create` and `types update` write a single JSON document to stdout when piped: the document type that the API returns, with its `codeType` and `id`. Before, a second document with only those two fields followed it, which broke `JSON.parse` and made `jq -r .codeType` print the code twice.
 - `steps run` includes the `executionId` in its status updates on stderr, and writes one as soon as the execution starts. If the polling times out, the error names the ID and `docutray steps status`.
@@ -23,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Guides and README: the result of a conversion is in `data` (not `extractedData`), the states are `ENQUEUED`, `PROCESSING`, `SUCCESS` and `ERROR`, and there is no `--table` flag. New explanations of the exit codes, timeouts, retries and billing, the prefix that organizations have in their document type codes, and drafts, which cannot be used to convert.
 - The backup scripts for document types export every page and overwrite the previous backup.
 - Example codes use underscores (`electronic_invoice`): the API does not accept hyphens in a code.
+- The batch examples go on after a failed file, report it and keep its conversion ID. The polling loop of `steps status` prints the execution ID first, to resume with it if a status read fails.
+- `--webhook-url`, deprecated and without effect, is still accepted in this version. The guide no longer says that the next minor release removes it.
 - Every example of the README and the guides now runs in the tests, against a simulated API.
 - `npm run docs:generate` works on Linux.
 
@@ -209,6 +216,7 @@ Refinements to the OAuth2 login flow introduced in 0.2.0 ([#27]):
 
 - README heading hierarchy and an outdated `--table` flag reference.
 
+[0.10.0]: https://github.com/docutray/docutray-cli/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/docutray/docutray-cli/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/docutray/docutray-cli/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/docutray/docutray-cli/compare/v0.7.0...v0.7.1

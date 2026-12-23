@@ -55,7 +55,7 @@ DOCUMENTATION
   Learn more: https://docs.docutray.com/cli/convert
 ```
 
-_See code: [src/commands/convert.ts](https://github.com/docutray/docutray-cli/blob/v0.9.0/src/commands/convert.ts)_
+_See code: [src/commands/convert.ts](https://github.com/docutray/docutray-cli/blob/v0.10.0/src/commands/convert.ts)_
 
 ## `docutray convert status CONVERSION-ID`
 
@@ -93,4 +93,4 @@ DOCUMENTATION
   Learn more: https://docs.docutray.com/cli/convert/status
 ```
 
-_See code: [src/commands/convert/status.ts](https://github.com/docutray/docutray-cli/blob/v0.9.0/src/commands/convert/status.ts)_
+_See code: [src/commands/convert/status.ts](https://github.com/docutray/docutray-cli/blob/v0.10.0/src/commands/convert/status.ts)_
