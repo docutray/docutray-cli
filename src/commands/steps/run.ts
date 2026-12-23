@@ -27,7 +27,7 @@ export default class StepsRun extends BaseCommand {
     json: Flags.boolean({default: false, description: 'Output as JSON (default when piped)'}),
     metadata: Flags.string({description: 'JSON metadata to attach to the execution (e.g. \'{"key":"value"}\')'}),
     'no-wait': Flags.boolean({default: false, description: 'Return immediately with execution status instead of waiting for completion (default: false)'}),
-    // Deprecated: the API never read it. Remove in the next minor release.
+    // Deprecated: the API never read it. Remove in a future release.
     'webhook-url': Flags.string({description: 'Deprecated, has no effect: webhooks are configured per organization', hidden: true}),
   }
 

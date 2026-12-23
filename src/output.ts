@@ -47,12 +47,17 @@ export function outputError(error: unknown): void {
     : undefined
 
   // Extract detailed message from body.error or body.message, falling back to error.message
-  const detailMessage =
+  const apiMessage =
     body && typeof body.error === 'string'
       ? body.error
       : body && typeof body.message === 'string'
         ? body.message
         : fallbackMessage
+  // After a 502 or 504 the SDK warns in error.message, not in the body, that sending again can be billed again
+  const billingNote = /The server may still be processing the document.*/s.exec(fallbackMessage)?.[0]
+  const detailMessage = billingNote && !apiMessage.includes(billingNote)
+    ? `${apiMessage.replace(/\.$/, '')}. ${billingNote}`
+    : apiMessage
 
   if (isStderrInteractive()) {
     const suffix = statusCode !== undefined ? ` (${statusCode})` : ''

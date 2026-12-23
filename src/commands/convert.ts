@@ -30,7 +30,7 @@ export default class Convert extends BaseCommand {
     metadata: Flags.string({description: 'JSON metadata to attach to the conversion (e.g. \'{"key":"value"}\')'}),
     timeout: Flags.integer({default: 300, description: 'Polling timeout in seconds for async processing', min: 1}),
     type: Flags.string({char: 't', description: 'Document type code to use for extraction (see: docutray types list)', required: true}),
-    // Deprecated: the API never read it. Remove in the next minor release.
+    // Deprecated: the API never read it. Remove in a future release.
     'webhook-url': Flags.string({description: 'Deprecated, has no effect: webhooks are configured per organization', hidden: true}),
   }
 

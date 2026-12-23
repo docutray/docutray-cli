@@ -1,4 +1,4 @@
-import {DSLValidationError} from 'docutray'
+import DocuTray, {DSLValidationError} from 'docutray'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 
 import {isInteractive, outputError, outputJson, outputKeyValue, outputList, outputSuccess, outputWarning, setForceJson} from '../src/output.js'
@@ -80,6 +80,32 @@ describe('output', () => {
       const parsed = JSON.parse(output)
       expect(parsed.error).toBe('Validation failed')
       expect(parsed.status).toBe(422)
+    })
+
+    it.each([
+      ['convert', '/api/convert'],
+      ['steps', '/api/steps-async/extract'],
+    ])('keeps the billing warning of the SDK after a 502 with a JSON body: %s', async (resource, path) => {
+      const fetch = vi.fn(async () => Response.json({error: 'Bad gateway.'}, {status: 502}))
+      const client = new DocuTray({apiKey: 'dt_example', baseURL: 'http://127.0.0.1', fetch})
+      const file = Buffer.from('%PDF-1.4')
+      const error = await (resource === 'convert'
+        ? client.convert.run({documentTypeCode: 'invoice', file})
+        : client.steps.runAsync({file, stepId: 'extract'})
+      ).catch((error_: unknown) => error_)
+      expect(fetch).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(path), expect.anything())
+      outputError(error)
+      expect(JSON.parse(stderrSpy.mock.calls[0]![0] as string)).toMatchObject({
+        error: 'Bad gateway. The server may still be processing the document: sending it again can be billed again.',
+        status: 502,
+      })
+    })
+
+    it('does not add the billing warning to other errors', async () => {
+      const fetch = vi.fn(async () => Response.json({error: 'Bad gateway'}, {status: 502}))
+      const client = new DocuTray({apiKey: 'dt_example', baseURL: 'http://127.0.0.1', fetch, maxRetries: 0})
+      outputError(await client.convert.getStatus('conv_1').catch((error: unknown) => error))
+      expect(JSON.parse(stderrSpy.mock.calls[0]![0] as string).error).toBe('Bad gateway')
     })
 
     it('shows API error details with status code in TTY mode', () => {

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- After a `502` or `504` with a JSON body, the error of `convert`, `identify`, `split` and `steps run` keeps the warning that the server may still be processing the document and that sending it again can be billed again. It was only shown for other bodies, such as the HTML page of a proxy.
+
+### Documentation
+
+- The batch example of the AI agent guide explains that a log has no conversion ID when sending the document failed.
+
 ## [0.10.0] - 2026-12-23
 
 ### Changed
