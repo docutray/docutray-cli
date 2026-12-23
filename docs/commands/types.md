@@ -105,19 +105,19 @@ DESCRIPTION
 EXAMPLES
   Export a document type to stdout
 
-    $ docutray types export electronic-invoice
+    $ docutray types export electronic_invoice
 
   Export directly to a file
 
-    $ docutray types export electronic-invoice -o invoice-type.json
+    $ docutray types export electronic_invoice -o invoice-type.json
 
   Export using shell redirection
 
-    $ docutray types export electronic-invoice > backup.json
+    $ docutray types export electronic_invoice > backup.json
 
   Export and pretty-print with jq
 
-    $ docutray types export electronic-invoice | jq .
+    $ docutray types export electronic_invoice | jq .
 
 DOCUMENTATION
   Learn more: https://docs.docutray.com/cli/types/export
@@ -146,15 +146,15 @@ DESCRIPTION
 EXAMPLES
   Get full details of a document type
 
-    $ docutray types get electronic-invoice
+    $ docutray types get electronic_invoice
 
   Output full JSON (includes JSON Schema)
 
-    $ docutray types get electronic-invoice --json
+    $ docutray types get electronic_invoice --json
 
   Extract just the JSON Schema (useful for scripts)
 
-    $ docutray types get electronic-invoice | jq .jsonSchema
+    $ docutray types get electronic_invoice | jq .jsonSchema
 
 DOCUMENTATION
   Learn more: https://docs.docutray.com/cli/types/get

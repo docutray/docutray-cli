@@ -5,7 +5,7 @@ import {basename} from 'node:path'
 
 import {BaseCommand} from '../../base-command.js'
 import {createClient} from '../../client.js'
-import {isStderrInteractive, outputError, outputJson, outputWarning, setForceJson} from '../../output.js'
+import {isStderrInteractive, outputError, outputJobError, outputJson, outputWarning, setForceJson} from '../../output.js'
 import {parseJsonFlag, validateSource} from '../../validators.js'
 
 export default class StepsRun extends BaseCommand {
@@ -14,7 +14,7 @@ export default class StepsRun extends BaseCommand {
     source: Args.string({description: 'File path or URL to process', required: true}),
   }
 
-  static description = `Execute a processing step on a document. Steps are reusable processing pipelines configured in the DocuTray dashboard. By default, the command waits for the step to complete and returns the result. Use --no-wait to return the execution status immediately without polling. Accepts a local file path or a public URL as the document source.`
+  static description = `Execute a processing step on a document. Steps are reusable processing pipelines configured in the DocuTray dashboard. By default, the command waits up to 5 minutes for the step to complete and returns the result; it exits with code 1 when the execution fails. Use --no-wait to return the execution status immediately without polling. Accepts a local file path or a public URL as the document source.`
 
   static examples = [
     {command: '<%= config.bin %> steps run extract-fields invoice.pdf', description: 'Run a step on a local file and wait for results'},
@@ -56,16 +56,29 @@ export default class StepsRun extends BaseCommand {
       if (flags['no-wait']) {
         outputJson(status)
       } else {
-        const result = await status.wait({
-          onStatus(s) {
-            if (isStderrInteractive()) {
-              process.stderr.write(`  Status: ${s.status}\n`)
-            } else {
-              process.stderr.write(JSON.stringify({status: s.status}) + '\n')
-            }
-          },
-        })
+        const executionId = status.id
+        const progress = (s: {status: string}): void => {
+          if (isStderrInteractive()) {
+            process.stderr.write(`\u27f3 Execution ${executionId}: ${s.status}\n`)
+          } else {
+            process.stderr.write(JSON.stringify({executionId, status: s.status}) + '\n')
+          }
+        }
+
+        progress(status)
+        let result
+        try {
+          result = await status.wait({onStatus: progress})
+        } catch (error) {
+          if (error instanceof Error && /time(d )?out/i.test(error.message)) {
+            throw new Error(`${error.message} (executionId: ${executionId}). Check it later with "docutray steps status ${executionId}".`)
+          }
+
+          throw error
+        }
+
         outputJson(result)
+        if (result.status === 'ERROR') outputJobError(`Execution ${executionId}`, result.error)
       }
     } catch (error) {
       outputError(error)

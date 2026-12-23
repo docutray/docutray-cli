@@ -42,12 +42,12 @@ export default class TypesList extends BaseCommand {
         public: dt.isPublic ? 'yes' : 'no',
       }))
 
-      const total = (result as unknown as Record<string, unknown>).total as number | undefined
-      const count = total ?? result.data.length
+      const {pagination} = result as unknown as {pagination?: {total?: number}}
+      const count = pagination?.total ?? result.data.length
       const totalPages = Math.max(1, Math.ceil(count / flags.limit))
       const footer = `Page ${flags.page} of ${totalPages} (${count} results)`
 
-      const payload = {data: result.data, pagination: (result as unknown as {pagination?: unknown}).pagination}
+      const payload = {data: result.data, pagination}
       outputList(payload, rows, ['code', 'name', 'public', 'draft'], footer)
     } catch (error) {
       outputError(error)

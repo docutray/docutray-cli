@@ -304,6 +304,28 @@ describe('types create', () => {
     })
   })
 
+  it('writes a single JSON document when piped', async () => {
+    mockClient()
+    await TypesCreate.run(['--name', 'Invoice', '--code', 'invoice', '--description', 'x', '--schema', '{"type":"object"}'])
+
+    expect(JSON.parse(stdoutSpy.mock.calls.map((c: any) => c[0]).join(''))).toEqual(mockResult)
+  })
+
+  it('confirms the change in a terminal', async () => {
+    mockClient()
+    const original = process.stdout.isTTY
+    Object.defineProperty(process.stdout, 'isTTY', {value: true, writable: true})
+    try {
+      await TypesCreate.run(['--name', 'Invoice', '--code', 'invoice', '--description', 'x', '--schema', '{"type":"object"}'])
+    } finally {
+      Object.defineProperty(process.stdout, 'isTTY', {value: original, writable: true})
+    }
+
+    const output = stdoutSpy.mock.calls.map((c: any) => c[0]).join('')
+    expect(output).toContain('Code:  invoice')
+    expect(output).toContain('Created document type "invoice"')
+  })
+
   it('handles API errors', async () => {
     const client = mockClient()
     client.documentTypes.create.mockRejectedValue(new Error('codeType ya está en uso'))

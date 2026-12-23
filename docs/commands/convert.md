@@ -1,14 +1,14 @@
 `docutray convert`
 ==================
 
-Convert a document to structured data using a specified document type schema. Accepts a local file path or a public URL as the source. By default, processing is synchronous — the command waits and returns the extracted data. Use --async for long-running documents to poll for completion with status updates on stderr.
+Convert a document to structured data using a specified document type schema. Accepts a local file path or a public URL as the source. By default, processing is synchronous — the command waits and returns the extracted data. Use --async for long documents: it polls for completion with status updates on stderr. If the conversion fails, the command writes its full status to stdout, the error to stderr and exits with code 1.
 
 * [`docutray convert SOURCE`](#docutray-convert-source)
 * [`docutray convert status CONVERSION-ID`](#docutray-convert-status-conversion-id)
 
 ## `docutray convert SOURCE`
 
-Convert a document to structured data using a specified document type schema. Accepts a local file path or a public URL as the source. By default, processing is synchronous — the command waits and returns the extracted data. Use --async for long-running documents to poll for completion with status updates on stderr.
+Convert a document to structured data using a specified document type schema. Accepts a local file path or a public URL as the source. By default, processing is synchronous — the command waits and returns the extracted data. Use --async for long documents: it polls for completion with status updates on stderr. If the conversion fails, the command writes its full status to stdout, the error to stderr and exits with code 1.
 
 ```
 USAGE
@@ -27,28 +27,29 @@ FLAGS
 DESCRIPTION
   Convert a document to structured data using a specified document type schema. Accepts a local file path or a public
   URL as the source. By default, processing is synchronous — the command waits and returns the extracted data. Use
-  --async for long-running documents to poll for completion with status updates on stderr.
+  --async for long documents: it polls for completion with status updates on stderr. If the conversion fails, the
+  command writes its full status to stdout, the error to stderr and exits with code 1.
 
 EXAMPLES
   Convert a local PDF using a document type
 
-    $ docutray convert invoice.pdf --type electronic-invoice
+    $ docutray convert invoice.pdf --type electronic_invoice
 
   Convert a document from a URL
 
-    $ docutray convert https://example.com/doc.pdf -t electronic-invoice
+    $ docutray convert https://example.com/doc.pdf -t electronic_invoice
 
   Use async processing with status polling
 
-    $ docutray convert invoice.pdf -t electronic-invoice --async
+    $ docutray convert invoice.pdf -t electronic_invoice --async
 
   Async with 10-minute timeout for large documents
 
-    $ docutray convert large-doc.pdf -t electronic-invoice --async --timeout 600
+    $ docutray convert large-doc.pdf -t electronic_invoice --async --timeout 600
 
   Attach custom metadata to the conversion
 
-    $ docutray convert invoice.pdf -t electronic-invoice --metadata '{"ref":"order-123"}'
+    $ docutray convert invoice.pdf -t electronic_invoice --metadata '{"ref":"order-123"}'
 
 DOCUMENTATION
   Learn more: https://docs.docutray.com/cli/convert

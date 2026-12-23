@@ -8,7 +8,7 @@ Execute and monitor document processing steps. Steps are reusable processing pip
 
 ## `docutray steps run STEP-ID SOURCE`
 
-Execute a processing step on a document. Steps are reusable processing pipelines configured in the DocuTray dashboard. By default, the command waits for the step to complete and returns the result. Use --no-wait to return the execution status immediately without polling. Accepts a local file path or a public URL as the document source.
+Execute a processing step on a document. Steps are reusable processing pipelines configured in the DocuTray dashboard. By default, the command waits up to 5 minutes for the step to complete and returns the result; it exits with code 1 when the execution fails. Use --no-wait to return the execution status immediately without polling. Accepts a local file path or a public URL as the document source.
 
 ```
 USAGE
@@ -25,8 +25,9 @@ FLAGS
 
 DESCRIPTION
   Execute a processing step on a document. Steps are reusable processing pipelines configured in the DocuTray dashboard.
-  By default, the command waits for the step to complete and returns the result. Use --no-wait to return the execution
-  status immediately without polling. Accepts a local file path or a public URL as the document source.
+  By default, the command waits up to 5 minutes for the step to complete and returns the result; it exits with code 1
+  when the execution fails. Use --no-wait to return the execution status immediately without polling. Accepts a local
+  file path or a public URL as the document source.
 
 EXAMPLES
   Run a step on a local file and wait for results

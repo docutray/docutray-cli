@@ -68,7 +68,7 @@ The key keeps the organization it was created in. Use this when there's no brows
 
 ```bash
 export DOCUTRAY_API_KEY=<your-api-key>
-docutray convert invoice.pdf --type electronic-invoice
+docutray convert invoice.pdf --type electronic_invoice
 ```
 
 This is the recommended method for:
@@ -89,6 +89,8 @@ Dashboard keys may have no prefix; keys created by `docutray login --oauth` star
 ```bash
 docutray status
 ```
+
+The command shows the credential configured on this machine. It does not call the API: `authenticated` is `true` for any saved key, also a revoked one. To check that the API accepts it, run `docutray types list --limit 1`.
 
 In a terminal it prints one line per field (`✓ Authenticated: yes`, `API Key`, `Source`, …). With `--json`, or when stdout is piped, the output is:
 
@@ -119,7 +121,7 @@ jobs:
         with:
           node-version: 20
       - run: npm install -g @docutray/cli
-      - run: docutray convert invoice.pdf --type electronic-invoice
+      - run: docutray convert invoice.pdf --type electronic_invoice
         env:
           DOCUTRAY_API_KEY: ${{ secrets.DOCUTRAY_API_KEY }}
 ```
@@ -131,7 +133,7 @@ process-docs:
   image: node:20
   script:
     - npm install -g @docutray/cli
-    - docutray convert invoice.pdf --type electronic-invoice
+    - docutray convert invoice.pdf --type electronic_invoice
   variables:
     DOCUTRAY_API_KEY: $DOCUTRAY_API_KEY
 ```
@@ -142,7 +144,7 @@ process-docs:
 FROM node:20-slim
 RUN npm install -g @docutray/cli
 ENV DOCUTRAY_API_KEY=""
-CMD ["docutray", "convert", "invoice.pdf", "--type", "electronic-invoice"]
+CMD ["docutray", "convert", "invoice.pdf", "--type", "electronic_invoice"]
 ```
 
 ```bash

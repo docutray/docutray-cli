@@ -4,7 +4,7 @@ This guide covers how to list, inspect, and export document types using the Docu
 
 ## Listing document types
 
-View all available document types:
+View the available document types, your organization's and the public ones of the platform, 20 per page:
 
 ```bash
 docutray types list
@@ -16,32 +16,32 @@ Output:
 {
   "data": [
     {
-      "codeType": "electronic-invoice",
+      "codeType": "electronic_invoice",
       "name": "Electronic Invoice",
       "isPublic": true,
       "isDraft": false
     }
   ],
-  "total": 42,
-  "page": 1,
-  "limit": 20
+  "pagination": {
+    "total": 42,
+    "page": 1,
+    "limit": 20
+  }
 }
 ```
 
 ### Table format
 
-For a quick overview:
-
-```bash
-docutray types list --table
-```
+In a terminal the output is a table. Add `--json` to get JSON there too:
 
 ```
-code                name                public  draft
-------------------  ------------------  ------  -----
-electronic-invoice  Electronic Invoice  yes     no
+CODE                NAME                PUBLIC  DRAFT
+──────────────────  ──────────────────  ──────  ─────
+electronic_invoice  Electronic Invoice  yes     no
 receipt             Receipt             yes     no
-contract            Contract            no      no
+acme_contract       Contract            no      no
+
+Page 1 of 1 (3 results)
 ```
 
 ### Searching
@@ -66,10 +66,10 @@ docutray types list --limit 50 --page 2
 
 ### Extracting type codes
 
-Get just the type codes for scripting:
+Get just the type codes for scripting. The command returns one page, so ask for the largest one (100) and check `pagination.total`:
 
 ```bash
-docutray types list | jq -r '.data[].codeType'
+docutray types list --limit 100 | jq -r '.data[].codeType'
 ```
 
 ## Getting type details
@@ -77,16 +77,10 @@ docutray types list | jq -r '.data[].codeType'
 Inspect a specific document type by its code:
 
 ```bash
-docutray types get electronic-invoice
+docutray types get electronic_invoice
 ```
 
-Returns the full type definition including name, description, field schema, and configuration.
-
-### Table format
-
-```bash
-docutray types get electronic-invoice --table
-```
+Returns the full type definition including name, description, field schema, and configuration. In a terminal it prints a summary; add `--json` for the full definition.
 
 ## Exporting document types
 
@@ -95,31 +89,40 @@ Export a document type definition to JSON for backup, version control, or migrat
 ### Export to stdout
 
 ```bash
-docutray types export electronic-invoice
+docutray types export electronic_invoice
 ```
 
 ### Export to a file
 
 ```bash
-docutray types export electronic-invoice --output electronic-invoice.json
+docutray types export electronic_invoice --output electronic_invoice.json
 ```
 
 Output:
 
 ```json
 {
-  "exported": "electronic-invoice.json",
-  "code": "electronic-invoice"
+  "exported": "electronic_invoice.json",
+  "code": "electronic_invoice"
 }
 ```
 
+If the file exists the command fails, unless you add `--force` to overwrite it.
+
 ### Backup all types
+
+`types list` returns one page, so the script walks all of them. `--force` replaces the files of the previous backup:
 
 ```bash
 mkdir -p type-backups
-for code in $(docutray types list | jq -r '.data[].codeType'); do
-  docutray types export "$code" --output "type-backups/${code}.json"
-  echo "Exported: $code" >&2
+page=1
+while true; do
+  result=$(docutray types list --limit 100 --page "$page") || exit 1
+  for code in $(jq -r '.data[].codeType' <<< "$result"); do
+    docutray types export "$code" --output "type-backups/${code}.json" --force || exit 1
+  done
+  [ "$(jq '.pagination.total' <<< "$result")" -gt $((page * 100)) ] || break
+  page=$((page + 1))
 done
 ```
 
@@ -145,9 +148,24 @@ docutray types create \
   --schema '{"type":"object","properties":{"total":{"type":"number"},"date":{"type":"string"},"vendor":{"type":"string"}}}'
 ```
 
+### Codes and the prefix of your organization
+
+A code only has lowercase letters, digits and underscores (`^[a-z0-9_]+$`), without hyphens. The API adds your organization's prefix to it if it is missing: in an organization with the prefix `acme`, `--code invoice` creates `acme_invoice`. Every other command needs the full code, so read it from the output:
+
+```bash
+CODE=$(docutray types create \
+  --name "Invoice" \
+  --code invoice \
+  --description "Standard invoice" \
+  --schema schema.json | jq -re '.codeType') || exit 1
+docutray types get "$CODE"
+```
+
+The rest of this guide uses `acme_invoice`. The public types of the platform, such as `electronic_invoice`, do not have your prefix.
+
 ### Publishing
 
-By default, types are created as drafts. To publish immediately:
+By default, types are created as drafts. **A draft cannot be used to convert** with the API key of an organization, so publish the type before the first conversion. To publish immediately:
 
 ```bash
 docutray types create \
@@ -199,7 +217,7 @@ docutray types create --name "Invoice" --code invoice --description "Invoice" \
 
 Requires a DocuTray API deployment that supports `conversionSpec` on document
 types. Against an older deployment the field is accepted and silently ignored —
-run `docutray types get <code>` to confirm the spec was stored.
+run `docutray types export <code>` to confirm the spec was stored.
 
 ### Prompt hints
 
@@ -256,25 +274,25 @@ Update any field of an existing document type:
 
 ```bash
 # Update the name
-docutray types update invoice --name "Updated Invoice"
+docutray types update acme_invoice --name "Updated Invoice"
 
 # Update the schema
-docutray types update invoice --schema new-schema.json
+docutray types update acme_invoice --schema new-schema.json
 
 # Update prompt hints
-docutray types update invoice --prompt-hints "Use dd/mm/yyyy format for dates"
+docutray types update acme_invoice --prompt-hints "Use dd/mm/yyyy format for dates"
 
 # Publish a draft
-docutray types update invoice --publish
+docutray types update acme_invoice --publish
 
 # Replace the export spec
-docutray types update invoice --conversion-spec spec.json
+docutray types update acme_invoice --conversion-spec spec.json
 
 # Remove the export spec
-docutray types update invoice --no-conversion-spec
+docutray types update acme_invoice --no-conversion-spec
 
 # Update multiple fields at once
-docutray types update invoice \
+docutray types update acme_invoice \
   --name "Commercial Invoice v2" \
   --description "Updated extraction schema" \
   --schema updated-schema.json \
@@ -306,8 +324,8 @@ field.total equalsWithPrecision(calculated.expected, 2)
 ### Reading the rules
 
 ```bash
-docutray types rules get invoice              # print the rules (TTY) or {codeType, dslRules} (piped)
-docutray types rules get invoice --raw > rules.dsl  # save only the rules text
+docutray types rules get acme_invoice              # print the rules (TTY) or {codeType, dslRules} (piped)
+docutray types rules get acme_invoice --raw > rules.dsl  # save only the rules text
 ```
 
 ### Testing rules without saving them
@@ -328,16 +346,16 @@ read such a document as a dry-run. Exit codes, so it can gate scripts and CI:
 
 ```bash
 # Against the stored rules
-docutray types rules test invoice --data extracted.json
+docutray types rules test acme_invoice --data extracted.json
 
 # Try new rules before saving them
-docutray types rules test invoice --data extracted.json --rules rules.dsl
+docutray types rules test acme_invoice --data extracted.json --rules rules.dsl
 
 # Data straight from a conversion
-docutray convert invoice.pdf -t invoice | jq .data | docutray types rules test invoice --data -
+docutray convert invoice.pdf -t acme_invoice | jq .data | docutray types rules test acme_invoice --data -
 
 # Fix the date that `today` stands for in the rules
-docutray types rules test invoice --data extracted.json --reference-date 2024-03-31
+docutray types rules test acme_invoice --data extracted.json --reference-date 2024-03-31
 ```
 
 Piped output is the API response: `valid`, `issues` (each with `field`, `code`,
@@ -363,7 +381,7 @@ how the data is validated:
 
 ```bash
 # Evaluate the rules as on March 31, 2024
-docutray types rules test invoice --data extracted.json --reference-date 2024-03-31
+docutray types rules test acme_invoice --data extracted.json --reference-date 2024-03-31
 ```
 
 Use it to reproduce the validation of a conversion from another day, or to get
@@ -382,9 +400,9 @@ another day would otherwise pass or fail a CI gate depending on when it runs.
 ### Saving the rules
 
 ```bash
-docutray types rules set invoice rules.dsl    # from a file
-cat rules.dsl | docutray types rules set invoice -   # from stdin
-docutray types rules set invoice --clear      # remove all rules
+docutray types rules set acme_invoice rules.dsl    # from a file
+cat rules.dsl | docutray types rules set acme_invoice -   # from stdin
+docutray types rules set acme_invoice --clear      # remove all rules
 ```
 
 Saving replaces the stored rules. Only your organization's document types can be modified: `set` on a public platform type fails with 403 or 404. Rules that fail to compile are rejected and
@@ -408,28 +426,35 @@ nothing is saved; the error lists the line and column of each problem
 docutray identify unknown-document.pdf
 
 # Then inspect that type's schema
-docutray types get electronic-invoice
+docutray types get electronic_invoice
 
 # Finally, convert using the right type
-docutray convert unknown-document.pdf --type electronic-invoice
+docutray convert unknown-document.pdf --type electronic_invoice
 ```
 
 ### Audit available types
 
 ```bash
 # List all types with details
-docutray types list --table --limit 100
+docutray types list --limit 100
 
 # Check if a specific type exists
-docutray types get my-custom-type 2>/dev/null && echo "exists" || echo "not found"
+docutray types get acme_custom_type > /dev/null 2>&1 && echo "exists" || echo "not found"
 ```
 
 ### Version-control type definitions
 
 ```bash
 # Export all types to a directory tracked by Git
-docutray types list | jq -r '.data[].codeType' | while read code; do
-  docutray types export "$code" > "types/${code}.json"
+mkdir -p types
+page=1
+while true; do
+  result=$(docutray types list --limit 100 --page "$page") || exit 1
+  for code in $(jq -r '.data[].codeType' <<< "$result"); do
+    docutray types export "$code" --output "types/${code}.json" --force || exit 1
+  done
+  [ "$(jq '.pagination.total' <<< "$result")" -gt $((page * 100)) ] || break
+  page=$((page + 1))
 done
 git add types/
 git commit -m "chore: snapshot document type definitions"

@@ -14,9 +14,9 @@ export default class TypesGet extends BaseCommand {
   static description = `Get the full details of a document type by its code. Returns the type name, description, field schema, and configuration. Use this to inspect a document type before converting documents or to verify type settings.`
 
   static examples = [
-    {command: '<%= config.bin %> types get electronic-invoice', description: 'Get full details of a document type'},
-    {command: '<%= config.bin %> types get electronic-invoice --json', description: 'Output full JSON (includes JSON Schema)'},
-    {command: '<%= config.bin %> types get electronic-invoice | jq .jsonSchema', description: 'Extract just the JSON Schema (useful for scripts)'},
+    {command: '<%= config.bin %> types get electronic_invoice', description: 'Get full details of a document type'},
+    {command: '<%= config.bin %> types get electronic_invoice --json', description: 'Output full JSON (includes JSON Schema)'},
+    {command: '<%= config.bin %> types get electronic_invoice | jq .jsonSchema', description: 'Extract just the JSON Schema (useful for scripts)'},
   ]
 
   static flags = {

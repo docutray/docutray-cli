@@ -5,7 +5,7 @@ import {basename} from 'node:path'
 
 import {BaseCommand} from '../base-command.js'
 import {createClient} from '../client.js'
-import {isInteractive, isStderrInteractive, outputError, outputJson, outputWarning, setForceJson} from '../output.js'
+import {isInteractive, isStderrInteractive, outputError, outputJobError, outputJson, outputWarning, setForceJson} from '../output.js'
 import {formatConversionValidation} from '../validation-output.js'
 import {parseJsonFlag, validateSource} from '../validators.js'
 
@@ -14,14 +14,14 @@ export default class Convert extends BaseCommand {
     source: Args.string({description: 'File path or URL to convert', required: true}),
   }
 
-  static description = `Convert a document to structured data using a specified document type schema. Accepts a local file path or a public URL as the source. By default, processing is synchronous \u2014 the command waits and returns the extracted data. Use --async for long-running documents to poll for completion with status updates on stderr.`
+  static description = `Convert a document to structured data using a specified document type schema. Accepts a local file path or a public URL as the source. By default, processing is synchronous \u2014 the command waits and returns the extracted data. Use --async for long documents: it polls for completion with status updates on stderr. If the conversion fails, the command writes its full status to stdout, the error to stderr and exits with code 1.`
 
   static examples = [
-    {command: '<%= config.bin %> convert invoice.pdf --type electronic-invoice', description: 'Convert a local PDF using a document type'},
-    {command: '<%= config.bin %> convert https://example.com/doc.pdf -t electronic-invoice', description: 'Convert a document from a URL'},
-    {command: '<%= config.bin %> convert invoice.pdf -t electronic-invoice --async', description: 'Use async processing with status polling'},
-    {command: '<%= config.bin %> convert large-doc.pdf -t electronic-invoice --async --timeout 600', description: 'Async with 10-minute timeout for large documents'},
-    {command: '<%= config.bin %> convert invoice.pdf -t electronic-invoice --metadata \'{"ref":"order-123"}\'', description: 'Attach custom metadata to the conversion'},
+    {command: '<%= config.bin %> convert invoice.pdf --type electronic_invoice', description: 'Convert a local PDF using a document type'},
+    {command: '<%= config.bin %> convert https://example.com/doc.pdf -t electronic_invoice', description: 'Convert a document from a URL'},
+    {command: '<%= config.bin %> convert invoice.pdf -t electronic_invoice --async', description: 'Use async processing with status polling'},
+    {command: '<%= config.bin %> convert large-doc.pdf -t electronic_invoice --async --timeout 600', description: 'Async with 10-minute timeout for large documents'},
+    {command: '<%= config.bin %> convert invoice.pdf -t electronic_invoice --metadata \'{"ref":"order-123"}\'', description: 'Attach custom metadata to the conversion'},
   ]
 
   static flags = {
@@ -87,6 +87,7 @@ export default class Convert extends BaseCommand {
         }
 
         outputConversion(result)
+        if (result.status === 'ERROR') outputJobError(`Conversion ${conversionId}`, result.error)
       } else {
         const result = await client.convert.run(params)
         outputConversion(result)
