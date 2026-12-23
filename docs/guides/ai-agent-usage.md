@@ -124,7 +124,8 @@ Without `--types`, `identify` considers the published types of your organization
 mkdir -p results
 errors=()
 for file in documents/*.pdf; do
-  if ! docutray convert "$file" -t electronic_invoice --async > "results/$(basename "$file" .pdf).json" 2>/dev/null; then
+  name=$(basename "$file" .pdf)
+  if ! docutray convert "$file" -t electronic_invoice --async > "results/$name.json" 2> "results/$name.log"; then
     errors+=("$file")
   fi
 done
@@ -133,6 +134,8 @@ if [ ${#errors[@]} -gt 0 ]; then
   echo "Failed files: ${errors[*]}" >&2
 fi
 ```
+
+Each `.log` file has the conversion ID and the error. After a timeout, or if reading the status failed, use `docutray convert status` with that ID. Running the whole batch again converts, and bills, every file again.
 
 ### Checking if a document type exists
 
@@ -149,6 +152,7 @@ fi
 ```bash
 # Start step execution without waiting
 exec_id=$(docutray steps run extract-fields invoice.pdf --no-wait | jq -re '.id') || exit 1
+echo "Execution: $exec_id" >&2 # To resume with this ID if the loop stops
 
 # Poll until complete
 while true; do
@@ -184,10 +188,15 @@ Claude Code can parse the JSON output directly and present results in a readable
     DOCUTRAY_API_KEY: ${{ secrets.DOCUTRAY_API_KEY }}
   run: |
     mkdir -p processed
+    failed=0
     for file in uploads/*.pdf; do
-      docutray convert "$file" -t electronic_invoice --async > "processed/$(basename "$file" .pdf).json"
+      docutray convert "$file" -t electronic_invoice --async > "processed/$(basename "$file" .pdf).json" \
+        || { echo "Failed: $file" >&2; failed=1; }
     done
+    exit "$failed"
 ```
+
+One failed file does not stop the others, and the step still fails at the end. The log has the ID of each conversion: running the job again converts, and bills, every file again.
 
 ### Node.js scripts
 

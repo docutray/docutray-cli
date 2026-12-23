@@ -55,7 +55,7 @@ A synchronous `convert` has no ID to resume with. See [Timeouts, retries and bil
 
 Instead of polling, you can receive a notification when processing completes. Webhooks are configured per organization in DocuTray, not per request.
 
-> `--webhook-url` on `convert` and `steps run` is deprecated and has no effect: the API never read it. Passing it prints a warning on stderr, and it will be removed in the next minor release.
+> `--webhook-url` on `convert` and `steps run` is deprecated and has no effect: the API never read it. Passing it prints a warning on stderr, and it will be removed in a future release.
 
 ### Attaching metadata
 
@@ -223,9 +223,12 @@ docutray convert document.pdf --type "$TYPE"
 mkdir -p results
 for file in documents/*.pdf; do
   echo "Processing: $file" >&2
-  docutray convert "$file" --type electronic_invoice --async > "results/$(basename "$file" .pdf).json"
+  docutray convert "$file" --type electronic_invoice --async > "results/$(basename "$file" .pdf).json" \
+    || echo "Failed: $file" >&2
 done
 ```
+
+A failed file does not stop the others. Its conversion ID and its error are on stderr: after a timeout, read the conversion with `docutray convert status` instead of running the batch again, which bills every file again.
 
 ### Error handling in scripts
 
