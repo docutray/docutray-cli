@@ -135,7 +135,7 @@ if [ ${#errors[@]} -gt 0 ]; then
 fi
 ```
 
-Each `.log` file has the conversion ID and the error. After a timeout, or if reading the status failed, use `docutray convert status` with that ID. Running the whole batch again converts, and bills, every file again.
+Each `.log` file has the error and, if the conversion started, its ID. After a timeout, or if reading the status failed, use `docutray convert status` with that ID. Without an ID, sending the document failed: the error says if the server may still be processing it. Running the whole batch again converts, and bills, every file again.
 
 ### Checking if a document type exists
 
