@@ -10,11 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Exit code of failed documents**: `convert --async`, `identify --async` and `steps run` exit with code 1 when the processing ends in `ERROR` ([#52]). Before, they exited with 0. The full result is still written to stdout, and the error now goes to stderr. Scripts that use `set -e`, `&&` or `if` and relied on the 0 will now stop or take the other branch.
-- `types create` and `types update` write a single JSON document to stdout when piped: the whole document type, with its `codeType` and `id`. Before, a second document with only those two fields followed it, which broke `JSON.parse` and made `jq -r .codeType` print the code twice.
+- `types create` and `types update` write a single JSON document to stdout when piped: the document type that the API returns, with its `codeType` and `id`. Before, a second document with only those two fields followed it, which broke `JSON.parse` and made `jq -r .codeType` print the code twice.
 - `steps run` includes the `executionId` in its status updates on stderr, and writes one as soon as the execution starts. If the polling times out, the error names the ID and `docutray steps status`.
 
 ### Fixed
 
+- `identify` without `--types` leaves out the draft document types of the organization. Before, a single draft made the API reject the whole request with a 403. If there are only drafts, the error says how to publish one.
 - In a terminal, `types list` shows the total number of types and pages. It always showed one page, with the number of rows on screen.
 
 ### Documentation

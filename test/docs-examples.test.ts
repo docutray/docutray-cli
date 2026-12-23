@@ -1,10 +1,10 @@
 /** Runs the examples of the README and the guides with the real CLI, against a simulated API. */
 import {Config} from '@oclif/core'
 import {execFile, execFileSync} from 'node:child_process'
-import {chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {delimiter, dirname, join, resolve} from 'node:path'
-import {fileURLToPath} from 'node:url'
+import {fileURLToPath, pathToFileURL} from 'node:url'
 import {PDFDocument} from 'pdf-lib'
 import {afterAll, beforeAll, describe, expect, it} from 'vitest'
 
@@ -13,6 +13,7 @@ import {type Outcome, startApi} from './helpers/api.js'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const FILES = ['README.md', ...readdirSync(join(ROOT, 'docs/guides')).map((name) => `docs/guides/${name}`)]
 const TIMEOUT = 120_000
+const NO_NETWORK = join(ROOT, 'test/helpers/no-network')
 
 /** Examples that cannot run here. Each pattern must match at least one. */
 const NOT_RUN = [/^npm install -g /, /^npx .*<command>/, /^git clone /, /^npm run /, /^docker run /]
@@ -58,6 +59,8 @@ describe('documentation examples', () => {
     // login needs a browser or a terminal: its flags are checked below
     writeFileSync(join(bin, 'docutray'), `#!/bin/sh\n[ "$1" = login ] && exit 0\nexec "${process.execPath}" "${ROOT}/bin/run.js" "$@"\n`)
     chmodSync(join(bin, 'docutray'), 0o755)
+    writeFileSync(join(bin, 'curl'), '#!/bin/sh\necho "curl $*" >> "$NETWORK_LOG"\nexit 1\n')
+    chmodSync(join(bin, 'curl'), 0o755)
     const document = await PDFDocument.create()
     for (let page = 0; page < 3; page++) document.addPage([100, 100])
     pdf = await document.save()
@@ -89,6 +92,7 @@ describe('documentation examples', () => {
     return cwd
   }
 
+  /** The environment is not inherited, and HOME is temporary: no real API key can be read. */
   function run({code, language}: Pick<Example, 'code' | 'language'>, options: {bin?: string; cwd?: string; outcome?: Outcome} = {}) {
     const cwd = options.cwd ?? workspace()
     const source = code.replaceAll('<your-api-key>', 'dt_example_example_example')
@@ -103,11 +107,16 @@ describe('documentation examples', () => {
       DOCUTRAY_API_KEY: 'dt_example_example_example',
       DOCUTRAY_BASE_URL: apis[options.outcome ?? 'SUCCESS']!.url,
       HOME: cwd,
+      NETWORK_LOG: join(cwd, 'network.log'),
+      NODE_OPTIONS: `--import ${pathToFileURL(join(NO_NETWORK, 'node.mjs')).href}`,
+      PYTHONDONTWRITEBYTECODE: '1',
+      PYTHONPATH: NO_NETWORK,
       PATH: [options.bin ?? bin, dirname(process.execPath), process.env.PATH].join(delimiter),
     }
-    return new Promise<{code: number; stderr: string; stdout: string}>((done) => {
+    return new Promise<{blocked: string; code: number; stderr: string; stdout: string}>((done) => {
       const child = execFile(command, [...args], {cwd, env, killSignal: 'SIGKILL', timeout: TIMEOUT / 2}, (error, stdout, stderr) => {
-        done({code: error ? Number(error.code) : 0, stderr, stdout})
+        const blocked = existsSync(env.NETWORK_LOG) ? readFileSync(env.NETWORK_LOG, 'utf8') : ''
+        done({blocked, code: error ? Number(error.code) : 0, stderr, stdout})
       })
       child.stdin?.end()
     })
@@ -121,11 +130,22 @@ describe('documentation examples', () => {
   })
 
   it.concurrent.each(EXAMPLES.filter((candidate) => isRun(candidate)))('$name runs', async (candidate) => {
-    const {code, stderr, stdout} = await run(candidate)
+    const {blocked, code, stderr, stdout} = await run(candidate)
+    expect(blocked, 'connections outside this machine').toBe('')
     expect(code, stderr).toBe(0)
     // What jq and JavaScript print for a field that does not exist
     expect(stdout.split('\n').filter((line) => /^(null|undefined)$/.test(line))).toEqual([])
     expect(stderr).not.toContain('"error"')
+  }, TIMEOUT)
+
+  it.each([
+    ['javascript', 'await fetch("https://api.example.com").catch(() => {})', 'api.example.com\n'],
+    ['python', 'import socket\ntry:\n  socket.create_connection(("api.example.com", 443))\nexcept OSError:\n  pass', 'api.example.com\n'],
+    ['bash', 'DOCUTRAY_BASE_URL=https://api.example.com docutray types list || true', 'api.example.com\n'],
+    ['bash', 'curl https://api.example.com || true', 'curl https://api.example.com\n'],
+  ])('detects a connection outside this machine from %s: %s', async (language, code, expected) => {
+    const {blocked} = await run({code, language})
+    expect([...new Set(blocked.split('\n'))].join('\n')).toBe(expected)
   }, TIMEOUT)
 
   it('every flag exists', async () => {

@@ -19,15 +19,16 @@ export async function resolveDocumentTypeId(client: DocuTray, identifier: string
 }
 
 /**
- * Returns the codeType of every document type of the organization, walking all
- * pages of the list endpoint. The endpoint also returns the platform's public
- * types, which are left out: they are only considered when named explicitly.
+ * Returns the codeType of every published document type of the organization,
+ * walking all pages of the list endpoint. It leaves out the platform's public
+ * types, which are only considered when named explicitly, and the drafts: with
+ * the key of an organization, the API rejects the whole request if one is a draft.
  */
 export async function listOrganizationDocumentTypeCodes(client: DocuTray): Promise<string[]> {
   const codes: string[] = []
   const page = await client.documentTypes.list({limit: 100})
   for await (const dt of page.autoPagingIter()) {
-    if (dt.isPublic === false) codes.push(dt.codeType)
+    if (dt.isPublic === false && !dt.isDraft) codes.push(dt.codeType)
   }
 
   return codes

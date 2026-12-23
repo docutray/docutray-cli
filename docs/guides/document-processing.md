@@ -18,7 +18,7 @@ docutray convert https://example.com/doc.pdf --type electronic_invoice
 
 ### Synchronous vs asynchronous processing
 
-By default, `convert` is synchronous: one request stays open until the result is ready, up to 5 minutes.
+By default, `convert` is synchronous: one request stays open until the result is ready, up to 5 minutes. CLI 0.9.0 and earlier wait only 60 seconds, and then send the document again up to 2 times, which can be billed each time.
 
 ```bash
 docutray convert invoice.pdf --type electronic_invoice
@@ -113,7 +113,7 @@ With `--extract` or `--output-dir`, a URL source is downloaded first and the spl
 
 ## Identifying documents
 
-The `identify` command analyzes a document and returns the best-matching document type with a confidence score. By default it considers all document types of your organization, drafts included. Public platform types are only considered when you name them with `--types`, and with a platform (admin) API key you must always pass `--types`.
+The `identify` command analyzes a document and returns the best-matching document type with a confidence score. By default it considers all published document types of your organization. Public platform types are only considered when you name them with `--types`. Drafts can only be named with a platform (admin) API key, and with such a key you must always pass `--types`.
 
 ```bash
 docutray identify document.pdf

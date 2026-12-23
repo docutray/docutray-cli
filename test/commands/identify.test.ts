@@ -86,7 +86,7 @@ describe('identify validation', () => {
     expect(options.at(-1)).toBe('last')
   })
 
-  it('leaves out public platform types returned by the list', async () => {
+  it('leaves out the drafts and the public platform types returned by the list', async () => {
     const client = mockClient()
     client.documentTypes.list.mockResolvedValue(mockPage([
         {codeType: 'invoice', isPublic: false},
@@ -97,8 +97,18 @@ describe('identify validation', () => {
     await Identify.run(['https://example.com/doc.pdf'])
 
     expect(client.identify.run).toHaveBeenCalledWith(
-      expect.objectContaining({documentTypeCodeOptions: ['invoice', 'draft-contract']}),
+      expect.objectContaining({documentTypeCodeOptions: ['invoice']}),
     )
+  })
+
+  it('fails when the organization only has drafts, and says how to publish one', async () => {
+    const client = mockClient()
+    client.documentTypes.list.mockResolvedValue(mockPage([{codeType: 'acme_draft', isDraft: true, isPublic: false}]))
+
+    await expect(Identify.run(['https://example.com/doc.pdf'])).rejects.toThrow('EXIT')
+
+    expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('docutray types update <code> --publish'))
+    expect(client.identify.run).not.toHaveBeenCalled()
   })
 
   it('fails when the list only has public types', async () => {
@@ -107,14 +117,14 @@ describe('identify validation', () => {
 
     await expect(Identify.run(['https://example.com/doc.pdf'])).rejects.toThrow('EXIT')
 
-    expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('No document types found in your organization'))
+    expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('No published document types found in your organization'))
     expect(client.identify.run).not.toHaveBeenCalled()
   })
 
   it('fails with a clear error when the organization has no document types', async () => {
     const client = mockClient([])
     await expect(Identify.run(['https://example.com/doc.pdf'])).rejects.toThrow('EXIT')
-    expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('No document types found in your organization'))
+    expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('No published document types found in your organization'))
     expect(exitSpy).toHaveBeenCalledWith(1)
     expect(client.identify.run).not.toHaveBeenCalled()
   })

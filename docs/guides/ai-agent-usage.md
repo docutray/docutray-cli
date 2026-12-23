@@ -116,7 +116,7 @@ TYPE=$(docutray identify document.pdf | jq -re '.document_type.code') || exit 1
 docutray convert document.pdf --type "$TYPE"
 ```
 
-`identify` also considers your draft types, which `convert` rejects (see [Drafts](document-types.md#publishing)).
+Without `--types`, `identify` considers the published types of your organization. It leaves out the drafts, which `convert` rejects too (see [Publishing](document-types.md#publishing)).
 
 ### Batch processing with error collection
 

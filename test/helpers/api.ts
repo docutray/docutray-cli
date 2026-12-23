@@ -6,7 +6,8 @@ export type Outcome = 'ERROR' | 'SUCCESS'
 
 const PREFIX = 'acme_'
 const PUBLIC_CODES = ['electronic_invoice', 'invoice', 'receipt', 'contract', 'factura', 'boleta']
-const OWN_CODES = ['acme_invoice']
+const DRAFT = 'acme_draft'
+const OWN_CODES = ['acme_invoice', DRAFT]
 
 class ApiError extends Error {
   constructor(readonly status: number, message: string) {
@@ -25,7 +26,7 @@ function documentType(code: string, fields: Record<string, unknown> = {}): Recor
     description: '',
     dslRules: 'field.total greaterThan 0',
     id: idOf(code),
-    isDraft: false,
+    isDraft: code === DRAFT,
     isPublic: !code.startsWith(PREFIX),
     jsonSchema: {properties: {total: {type: 'number'}}, type: 'object'},
     name: code,
@@ -34,7 +35,11 @@ function documentType(code: string, fields: Record<string, unknown> = {}): Recor
 }
 
 function requireKnown(code: unknown): string {
-  if (![...PUBLIC_CODES, ...OWN_CODES].includes(String(code))) throw new ApiError(404, `Document type not found: ${code}`)
+  // The answer for a code that does not exist and for a draft is the same
+  if (code === DRAFT || ![...PUBLIC_CODES, ...OWN_CODES].includes(String(code))) {
+    throw new ApiError(403, `You do not have permission to use the document type: ${code}`)
+  }
+
   return String(code)
 }
 
@@ -101,8 +106,8 @@ async function respond(request: Request, outcome: Outcome): Promise<unknown> {
   if (path.startsWith('/api/convert-async/status/')) {
     const conversion_id = path.split('/').pop()
     return failed
-      ? {conversion_id, data: null, error: 'Unreadable document', status: 'ERROR'}
-      : {conversion_id, data, error: null, status: 'SUCCESS'}
+      ? {conversion_id, error: 'Unreadable document', status: 'ERROR'}
+      : {conversion_id, data, status: 'SUCCESS'}
   }
 
   if (key === 'POST /api/identify') {
@@ -159,7 +164,14 @@ async function respond(request: Request, outcome: Outcome): Promise<unknown> {
     const body = await request.json() as Record<string, unknown>
     const code = String(body.codeType)
     if (!/^[a-z0-9_]+$/.test(code)) throw new ApiError(400, `Invalid code: ${code}`)
-    return {data: documentType(code.startsWith(PREFIX) ? code : PREFIX + code, {...body, codeType: code.startsWith(PREFIX) ? code : PREFIX + code})}
+    // The response leaves out the schema, the hints and the conversion settings
+    const {codeType, description, dslRules, id, isDraft, isPublic, name} = documentType(code.startsWith(PREFIX) ? code : PREFIX + code, {
+      description: body.description,
+      dslRules: body.dslRules ?? null,
+      isDraft: body.isDraft ?? true,
+      name: body.name,
+    })
+    return {data: {codeType, description, dslRules, id, isDraft, isPublic, name, status: isDraft ? 'DRAFT' : 'PUBLISHED'}}
   }
 
   const [, id, action] = /^\/api\/document-types\/([^/]+)(?:\/(validate))?$/.exec(path) ?? []
